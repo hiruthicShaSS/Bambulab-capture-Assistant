@@ -1,0 +1,13 @@
+services:
+  bambu-timelapse:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "1060:8000"          # dashboard + phone uploads
+    volumes:
+      - ./data:/app/data     # photos, videos and job history
+    env_file: .env           # printer IP / serial / access code and the URLs below (see .env.example)
+    environment:
+      TZ: ${TZ:-Asia/Kolkata}  # same zone as the phone, so photo names match job times
+      BATCH_SIZE: 20
+      CAPTURE_COOLDOWN: 1

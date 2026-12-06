@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print timelapse</title>
+<style>
+  :root {
+    --bg: #f4f3ef; --card: #ffffff; --ink: #1d1d1b; --muted: #6d6a63; --line: #e3e0d8;
+    --accent: #0f766e; --accent-ink: #ffffff; --warn: #b45309; --bad: #b91c1c;
+    --s-uploaded: #0f766e; --s-captured: #5eb5ab; --s-requested: #e0a33a; --s-missed: #c2412d; --s-new: #e3e0d8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151614; --card: #1e1f1c; --ink: #ecebe6; --muted: #9a978e; --line: #33342f;
+      --accent: #2dd4bf; --accent-ink: #062a26; --warn: #f2b25c; --bad: #f87171;
+      --s-uploaded: #2dd4bf; --s-captured: #1f7d72; --s-requested: #d9962c; --s-missed: #e2553d; --s-new: #33342f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 60px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--s-uploaded); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
+  select, input, button { font: inherit; color: inherit; }
+  select, input { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+  .spacer { flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .stats { grid-column: span 12; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .stat .big { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat .big small { font-size: 18px; color: var(--muted); font-weight: 500; }
+  .stat .sub { color: var(--muted); font-size: 13px; }
+  .bar { height: 6px; background: var(--s-new); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .wide { grid-column: span 8; } .side { grid-column: span 4; }
+  .strip { display: flex; flex-wrap: wrap; gap: 2px; }
+  .strip i { width: 9px; height: 14px; border-radius: 2px; background: var(--s-new); }
+  .strip i.uploaded { background: var(--s-uploaded); } .strip i.captured { background: var(--s-captured); }
+  .strip i.requested { background: var(--s-requested); } .strip i.missed { background: var(--s-missed); }
+  .strip i.late { outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c); vertical-align: -1px; }
+  .preview { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--bg); border-radius: 10px; display: block; }
+  .preview-empty { aspect-ratio: 4/3; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  button { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 550; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary:disabled { background: var(--card); border-color: var(--line); color: var(--muted); opacity: 1; }
+  button:not(:disabled):hover { filter: brightness(1.06); }
+  .note { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 1.2em; }
+  .log { font: 12.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-height: 260px; overflow: auto; }
+  .log div { padding: 2px 0; border-bottom: 1px dashed var(--line); }
+  .log .warn { color: var(--warn); } .log .error { color: var(--bad); }
+  .log time { color: var(--muted); margin-right: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 550; }
+  form.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  form.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  form.settings label.full { grid-column: span 2; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 12px; text-align: center; color: var(--muted); font-size: 13px; margin-top: 12px; cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--ink); }
+  .alert { display: flex; gap: 14px; align-items: center; background: var(--bad); color: #fff; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; }
+  .alert[hidden] { display: none; }
+  .alert img { width: 160px; border-radius: 8px; }
+  .alert b { font-size: 17px; display: block; }
+  .alert button { margin-left: auto; background: #fff; color: #111; border: 0; }
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .wide, .side { grid-column: span 12; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Print timelapse</h1>
+    <span class="pill"><span class="dot" id="printerDot"></span><span id="printerText">printer</span></span>
+    <span class="pill"><span class="dot" id="phoneDot"></span><span id="phoneText">phone</span></span>
+    <span class="spacer"></span>
+    <select id="jobSelect" aria-label="Print job"></select>
+  </header>
+
+  <section class="alert" id="alert" hidden>
+    <img id="alertImg" alt="Photo that triggered the alert">
+    <div><b>This print may have failed</b><span id="alertText"></span></div>
+    <button id="btnDismiss">It's fine, keep watching</button>
+  </section>
+
+  <section class="stats">
+    <div class="card stat">
+      <h2>Layers printed</h2>
+      <div class="big" id="sLayers">–</div>
+      <div class="sub" id="sLayersSub"></div>
+      <div class="bar"><div id="bLayers"></div></div>
+    </div>
+    <div class="card stat">
+      <h2>Layers captured</h2>
+      <div class="big" id="sCaptured">–</div>
+      <div class="sub" id="sCapturedSub"></div>
+      <div class="bar"><div id="bCaptured"></div></div>
+    </div>
+    <div class="card stat">
+      <h2>Photos on server</h2>
+      <div class="big" id="sUploaded">–</div>
+      <div class="sub" id="sUploadedSub"></div>
+      <div class="bar"><div id="bUploaded"></div></div>
+    </div>
+    <div class="card stat">
+      <h2>Missed layers</h2>
+      <div class="big" id="sMissed">–</div>
+      <div class="sub" id="sMissedSub"></div>
+    </div>
+  </section>
+
+  <div class="grid" style="margin-top:14px">
+    <section class="card wide">
+      <h2>Layers</h2>
+      <div class="strip" id="strip"></div>
+      <div class="legend">
+        <span style="--c:var(--s-uploaded)">on server</span>
+        <span style="--c:var(--s-captured)">captured, on phone</span>
+        <span style="--c:var(--s-requested)">waiting for phone</span>
+        <span style="--c:var(--s-missed)">missed</span>
+        <span style="--c:var(--s-new)">not printed yet</span>
+        <span style="--c:transparent;outline:1.5px solid var(--ink)">re-captured</span>
+      </div>
+    </section>
+
+    <section class="card side">
+      <h2>Downloads</h2>
+      <div class="btns">
+        <button id="btnAll">Download all photos</button>
+        <button id="btnFinal" class="primary">Download final video</button>
+        <button id="btnCleanup">Delete photos from phone</button>
+      </div>
+      <div class="bar" id="renderBarWrap" hidden><div id="renderBar"></div></div>
+      <div class="note" id="dlNote"></div>
+      <div class="note" id="cleanNote"></div>
+      <details style="margin-top:10px">
+        <summary>Video options</summary>
+        <form class="settings" id="renderForm" style="margin-top:10px">
+          <label>Stabilize
+            <select name="render_stabilize"><option value="bed">bed (print still)</option><option value="scene">scene (frame still)</option><option value="none">none</option></select>
+          </label>
+          <label>FPS <input name="render_fps" type="number" min="1" max="120"></label>
+          <label>Hold last frame (s) <input name="render_hold_last" type="number" step="0.5" min="0"></label>
+          <label class="full">Bed area (x0,y0,x1,y1) <input name="render_roi"></label>
+        </form>
+        <div class="btns" style="margin-top:10px"><button id="btnRerender">Render again</button></div>
+      </details>
+    </section>
+
+    <section class="card wide">
+      <h2>Activity</h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <section class="card side">
+      <h2>Latest photo</h2>
+      <div id="previewWrap"><div class="preview-empty">No photos on the server yet</div></div>
+      <div class="btns" style="margin-top:12px">
+        <button id="btnCapture">Capture now</button>
+        <button id="btnFlush">Upload from phone now</button>
+      </div>
+      <div class="note" id="actNote"></div>
+      <label class="drop" id="drop">Drop photos or a zip here to add them by hand
+        <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.zip,.tar" hidden>
+      </label>
+    </section>
+
+    <section class="card wide">
+      <h2>Batches</h2>
+      <table><thead><tr><th>#</th><th>Why</th><th>Photos</th><th>Status</th><th>Asked</th></tr></thead><tbody id="batches"></tbody></table>
+    </section>
+
+    <section class="card side">
+      <h2>Capture settings</h2>
+      <form class="settings" id="settingsForm">
+        <label>Batch size <input name="batch_size" type="number" min="1"></label>
+        <label>Photos per layer <input name="samples_per_layer" type="number" min="1" max="5"></label>
+        <label>Wait for phone ack
+          <select name="ack_mode"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
+        </label>
+        <label>Ack timeout (s) <input name="ack_timeout" type="number" step="0.5" min="1"></label>
+        <label>Max attempts / layer <input name="max_attempts" type="number" min="1"></label>
+        <label>Capture delay (s) <input name="capture_delay" type="number" step="0.5" min="0"></label>
+        <label>Auto-render at end
+          <select name="auto_render"><option value="1">on</option><option value="0">off</option></select>
+        </label>
+        <label>Delete from phone after video
+          <select name="delete_after_render"><option value="1">on</option><option value="0">off</option></select>
+        </label>
+        <label>Failure detection
+          <select name="failure_detection"><option value="1">on</option><option value="0">off</option></select>
+        </label>
+        <label>On suspected failure
+          <select name="failure_action"><option value="alert">alert only</option><option value="pause">alert + pause printer</option></select>
+        </label>
+        <label class="full">Phone URL <input name="phone_url"></label>
+        <label class="full">Server URL as seen by the phone <input name="public_url"></label>
+      </form>
+      <div class="note" id="setNote"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let selectedJob = null, state = null, waitingForFinal = false, editing = false, lastPreview = null;
+
+const fmtTime = t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
+const pct = (a, b) => b ? Math.min(100, 100 * a / b) : 0;
+const ended = s => ['finished', 'failed', 'cancelled', 'stopped'].includes(s);
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+async function refresh() {
+  try {
+    state = await api('/api/state' + (selectedJob ? '?job=' + encodeURIComponent(selectedJob) : ''));
+    render();
+  } catch (e) { $('printerText').textContent = 'server unreachable'; $('printerDot').className = 'dot bad'; }
+}
+
+function render() {
+  const p = state.printer, j = state.job;
+  $('printerDot').className = 'dot ' + (p.connected ? 'ok' : 'bad');
+  $('printerText').textContent = p.connected ? `printer ${(p.gcode_state || '').toLowerCase()}` : 'printer offline';
+  const ph = state.phone;
+  $('phoneDot').className = 'dot ' + (ph.ok === null ? '' : ph.ok ? 'ok' : 'bad');
+  $('phoneText').textContent = ph.ok === null ? 'phone: no contact yet' : ph.ok ? `phone ok ${state.ack_mode_active ? '· acks on' : ''}` : 'phone: ' + (ph.last_error || 'error');
+
+  const sel = $('jobSelect');
+  const opts = state.jobs.map(x => `<option value="${x.id}">${x.name} · ${new Date(x.started_at * 1000).toLocaleDateString()} · ${x.status}</option>`).join('');
+  if (sel.dataset.opts !== opts) { sel.innerHTML = opts || '<option>No prints yet</option>'; sel.dataset.opts = opts; }
+  if (j) sel.value = j.id;
+
+  if (!editing) fillForms();
+  if (!j) { $('title').textContent = 'Waiting for a print'; return; }
+  $('title').textContent = j.name;
+
+  const total = j.total_layers || 0;
+  $('sLayers').innerHTML = `${j.completed_layers}<small>${total ? ' / ' + total : ''}</small>`;
+  $('sLayersSub').textContent = j.status === 'printing' && p.remaining_min != null ? `${p.percent ?? '?'}% · ${p.remaining_min} min left` : j.status;
+  $('bLayers').style.width = pct(j.completed_layers, total) + '%';
+
+  $('sCaptured').innerHTML = `${j.captured_layers}<small> / ${j.completed_layers}</small>`;
+  $('sCapturedSub').textContent = j.waiting_layers ? `${j.waiting_layers} waiting for phone` : (j.acks ? 'confirmed by phone' : 'sent to phone (no acks yet)');
+  $('bCaptured').style.width = pct(j.captured_layers, j.completed_layers) + '%';
+
+  $('sUploaded').innerHTML = `${j.photos_uploaded}<small> / ${j.photos_captured}</small>`;
+  const inflight = j.batches.find(b => b.status === 'requested');
+  $('sUploadedSub').textContent = inflight ? `batch ${inflight.id} on its way` : `${j.pending_upload} waiting on phone · batch of ${state.settings.batch_size}`;
+  $('bUploaded').style.width = pct(j.photos_uploaded, j.photos_captured) + '%';
+
+  $('sMissed').textContent = j.missed_layers;
+  const late = Object.values(j.layers).filter(l => l.late).length;
+  $('sMissedSub').textContent = `${late} re-captured on demand`;
+
+  // layer strip
+  const n = Math.max(total, j.current_layer || 0, ...Object.keys(j.layers).map(Number));
+  let html = '';
+  for (let i = 1; i <= n; i++) {
+    const l = j.layers[i];
+    const cls = l ? l.s : 'new';
+    html += `<i class="${cls}${l && l.late ? ' late' : ''}" title="Layer ${i}: ${l ? l.s + (l.a > 1 ? ', ' + l.a + ' tries' : '') : 'not printed'}"></i>`;
+  }
+  $('strip').innerHTML = html;
+
+  // preview
+  if (j.image_count && lastPreview !== j.id + ':' + j.image_count) {
+    lastPreview = j.id + ':' + j.image_count;
+    $('previewWrap').innerHTML = `<img class="preview" alt="Latest photo" src="/api/jobs/${j.id}/latest.jpg?n=${j.image_count}">`;
+  } else if (!j.image_count) {
+    lastPreview = null;
+    $('previewWrap').innerHTML = '<div class="preview-empty">No photos on the server yet</div>';
+  }
+
+  // downloads
+  const done = ended(j.status);
+  const r = j.render || {};
+  $('btnAll').disabled = !done || !j.image_count;
+  $('btnFinal').disabled = !done || !j.image_count || r.status === 'running';
+  $('btnRerender').disabled = !j.image_count || r.status === 'running';
+  $('renderBarWrap').hidden = r.status !== 'running';
+  $('renderBar').style.width = ((r.progress || 0) * 100) + '%';
+  let note = '';
+  if (!done) note = 'Available when the print finishes or is cancelled.';
+  else if (r.status === 'running') note = `Rendering: ${r.message || ''} (${Math.round((r.progress || 0) * 100)}%)`;
+  else if (r.status === 'error') note = 'Render failed: ' + (r.message || '');
+  else if (!j.final_upload_done && j.pending_upload) note = `Still collecting ${j.pending_upload} photos from the phone…`;
+  else note = `${j.image_count} photos on the server.`;
+  $('dlNote').textContent = note;
+  if (waitingForFinal && r.status === 'done') { waitingForFinal = false; location.href = `/api/jobs/${j.id}/download/final`; }
+  if (waitingForFinal && r.status === 'error') waitingForFinal = false;
+
+  const fa = j.failure && j.failure.alert;
+  $('alert').hidden = !fa;
+  if (fa) {
+    $('alertText').textContent = ` Lasting change on the bed around layer ${fa.layer ?? '?'} (${Math.round(fa.score * 100)}% of the bed area). ${fa.action === 'pause' ? 'The printer was paused.' : 'Check the printer.'}`;
+    const src = `/api/jobs/${j.id}/latest.jpg?w=400&n=${j.image_count}`;
+    if ($('alertImg').getAttribute('src') !== src) $('alertImg').src = src;
+  }
+  const pc = j.phone_cleanup;
+  $('btnCleanup').disabled = !done || !j.image_count;
+  $('cleanNote').textContent = !pc ? '' : pc.status === 'done' ? `Phone: ${pc.deleted} photos deleted.`
+    : pc.status === 'failed' ? `Phone cleanup failed: ${pc.error || ''}` : `Phone: deleting ${pc.requested} photos…`;
+  $('btnCapture').disabled = done;
+  $('btnFlush').disabled = !!inflight;
+
+  $('log').innerHTML = state.events.slice().reverse().map(e => `<div class="${e.level}"><time>${fmtTime(e.t)}</time>${escapeHtml(e.msg)}</div>`).join('');
+  $('batches').innerHTML = j.batches.slice().reverse().map(b => `<tr><td>${b.id}</td><td>${b.reason}</td><td>${b.status === 'received' ? b.received : (b.files.length || 'all new')}</td><td>${b.status}${b.error ? ' – ' + escapeHtml(b.error) : ''}</td><td>${fmtTime(b.requested_at)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">No batches yet</td></tr>';
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+
+function fillForms() {
+  for (const form of [$('settingsForm'), $('renderForm')])
+    for (const el of form.elements) if (el.name && el !== document.activeElement) el.value = state.settings[el.name];
+}
+
+for (const form of [$('settingsForm'), $('renderForm')]) {
+  form.addEventListener('focusin', () => editing = true);
+  form.addEventListener('focusout', () => editing = false);
+  form.addEventListener('change', async e => {
+    const el = e.target;
+    try {
+      await api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({[el.name]: (el.type === 'number' || ['auto_render', 'delete_after_render', 'failure_detection'].includes(el.name)) ? Number(el.value) : el.value})});
+      $('setNote').textContent = 'Saved.';
+    } catch (err) { $('setNote').textContent = err.message; }
+    setTimeout(() => $('setNote').textContent = '', 2500);
+  });
+}
+
+$('jobSelect').onchange = e => { selectedJob = e.target.value; lastPreview = null; refresh(); };
+$('btnAll').onclick = () => { location.href = `/api/jobs/${state.job.id}/download/all`; };
+async function renderAndDownload(force) {
+  const j = state.job;
+  try {
+    const r = await api(`/api/jobs/${j.id}/render${force ? '?force=1' : ''}`, {method: 'POST'});
+    if (r.status === 'done' && !force) location.href = `/api/jobs/${j.id}/download/final`;
+    else waitingForFinal = true;
+  } catch (e) { $('dlNote').textContent = e.message; }
+  refresh();
+}
+$('btnFinal').onclick = () => renderAndDownload(false);
+$('btnRerender').onclick = () => renderAndDownload(true);
+$('btnDismiss').onclick = () => act(() => api(`/api/jobs/${state.job.id}/failure/dismiss`, {method: 'POST'}), 'Alert dismissed.');
+$('btnCleanup').onclick = () => { if (confirm("Delete this print's photos from the phone? Only photos already on the server are deleted.")) act(() => api(`/api/jobs/${state.job.id}/phone-cleanup`, {method: 'POST'}), 'Asked the phone to delete the photos.'); };
+$('btnCapture').onclick = async () => act(() => api('/api/capture', {method: 'POST'}), 'Capture sent.');
+$('btnFlush').onclick = async () => act(() => api(`/api/jobs/${state.job.id}/flush`, {method: 'POST'}), 'Asked the phone to upload.');
+async function act(fn, ok) {
+  try { await fn(); $('actNote').textContent = ok; } catch (e) { $('actNote').textContent = e.message; }
+  setTimeout(() => $('actNote').textContent = '', 4000); refresh();
+}
+
+const drop = $('drop');
+drop.onclick = e => { if (e.target === drop) $('fileInput').click(); };
+['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); upload(e.dataTransfer.files); });
+$('fileInput').onchange = e => upload(e.target.files);
+async function upload(files) {
+  if (!state.job || !files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append('files', f);
+  $('actNote').textContent = `Uploading ${files.length} file(s)…`;
+  await act(() => api(`/api/jobs/${state.job.id}/upload`, {method: 'POST', body: fd}), 'Upload done.');
+}
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>
