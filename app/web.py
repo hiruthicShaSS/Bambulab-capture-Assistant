@@ -42,6 +42,7 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
                 "phone": tracker.phone_status,
                 "ack_mode_active": tracker.ack_mode(),
                 "camera": camera.status() if camera else None,
+                "device": tracker.device,
                 "settings": tracker.settings.values,
                 "jobs": [{"id": j["id"], "name": j["name"], "status": j["status"],
                           "started_at": j["started_at"]} for j in jobs[:50]],
@@ -71,6 +72,12 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
         except ValueError:
             layer = None
         return tracker.on_ack(layer=layer, file=file, job_id=job, sample=sample)
+
+    @app.api_route("/api/phone/status", methods=["GET", "POST"])
+    def phone_status(request: Request):
+        # the macro's /status reply: bat, st, bt, ct, tot, free, n, up, mbat, mbt, mpow, front
+        tracker.on_phone_status(dict(request.query_params))
+        return {"ok": True}
 
     @app.api_route("/api/phone/deleted", methods=["GET", "POST"])
     def phone_deleted(job: str | None = None, result: str | None = None,

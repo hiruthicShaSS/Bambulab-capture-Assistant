@@ -25,6 +25,13 @@
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.ok { background: var(--s-uploaded); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
+  .dev { margin-left: auto; display: grid; gap: 5px; justify-items: end; }
+  .dev .row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+  .dev .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 2px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chip.warn { border-color: var(--warn); color: var(--warn); }
+  .chip.bad { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+  .chip.dim { color: var(--muted); }
   select, input, button { font: inherit; color: inherit; }
   select, input { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
   .spacer { flex: 1; }
@@ -93,6 +100,10 @@
     <span class="pill"><span class="dot" id="phoneDot"></span><span id="phoneText">phone</span></span>
     <span class="spacer"></span>
     <select id="jobSelect" aria-label="Print job"></select>
+    <div class="dev" aria-label="Device status">
+      <div class="row" id="devPhone"></div>
+      <div class="row" id="devPrinter"></div>
+    </div>
   </header>
 
   <section class="alert" id="alert" hidden>
@@ -254,6 +265,56 @@ async function refresh() {
   } catch (e) { $('printerText').textContent = 'server unreachable'; $('printerDot').className = 'dot bad'; }
 }
 
+// ---- device status chips (top right). level: '' ok, 'warn', 'bad', 'dim'
+const chip = (text, level = '', title = '') =>
+  `<span class="chip ${level}"${title ? ` title="${title}"` : ''}>${text}</span>`;
+const SPEEDS = {1: 'silent', 2: 'standard', 3: 'sport', 4: 'ludicrous'};
+
+function renderDevices() {
+  const d = state.device || {}, p = state.printer;
+  const out = ['<span class="lbl">Phone</span>'];
+  const age = d.at ? state.now - d.at : null;
+  if (age === null) {
+    out.push(chip('no status yet', 'dim', 'The phone has not answered a status request. Its macro may need updating (phone/build_macro.py).'));
+  } else {
+    if (age > 180) out.push(chip(`last report ${Math.round(age / 60)} min ago`, 'warn', 'The phone stopped answering status requests'));
+    if (d.camera_in_front !== null && d.camera_in_front !== undefined)
+      out.push(d.camera_in_front ? chip('camera ready') : chip('Open Camera not in front', 'bad', 'Photos will be missed until Open Camera is the app on screen'));
+    if (d.battery != null) {
+      const low = !d.charging && d.battery < 20, crit = !d.charging && d.battery < 10;
+      out.push(chip(`battery ${Math.round(d.battery)}%${d.charging ? ' ⚡' : ''}`, crit ? 'bad' : low ? 'warn' : '', d.power_state || ''));
+    }
+    if (d.charging === false && d.battery == null) out.push(chip('on battery', 'warn'));
+    if (d.battery_temp != null)
+      out.push(chip(`battery ${d.battery_temp.toFixed(0)}°C`, d.battery_temp >= 45 ? 'bad' : d.battery_temp >= 40 ? 'warn' : '', 'Battery temperature'));
+    if (d.cpu_temp != null)
+      out.push(chip(`CPU ${d.cpu_temp.toFixed(0)}°C`, d.cpu_temp >= 80 ? 'bad' : d.cpu_temp >= 65 ? 'warn' : '', 'Hottest phone sensor'));
+    if (d.storage_free_gb != null)
+      out.push(chip(`${d.storage_free_gb} GB free`, d.storage_free_gb < 2 ? 'bad' : d.storage_free_gb < 5 ? 'warn' : '',
+                    d.storage_total_gb ? `of ${d.storage_total_gb} GB` : ''));
+    if (d.photos_on_phone != null) out.push(chip(`${d.photos_on_phone} photos`, 'dim', 'Photos in the Open Camera folder'));
+    if (d.uptime_h != null) out.push(chip(`up ${d.uptime_h < 48 ? d.uptime_h + ' h' : Math.round(d.uptime_h / 24) + ' d'}`, 'dim', 'Time since the phone last restarted'));
+  }
+  $('devPhone').innerHTML = out.join('');
+
+  const pr = ['<span class="lbl">Printer</span>'];
+  if (!p.connected) pr.push(chip('offline', 'bad'));
+  else {
+    const t = (cur, tgt, name) => cur == null ? '' :
+      chip(`${name} ${Math.round(cur)}°${tgt ? '/' + Math.round(tgt) + '°' : ''}`, tgt && Math.abs(cur - tgt) > 15 && state.printer.gcode_state === 'RUNNING' ? 'warn' : '');
+    pr.push(t(p.nozzle_temp, p.nozzle_target, 'nozzle'), t(p.bed_temp, p.bed_target, 'bed'));
+    if (p.fan != null) pr.push(chip(`fan ${p.fan}%`, 'dim', 'Part cooling fan'));
+    if (p.speed_level) pr.push(chip(SPEEDS[p.speed_level] || `speed ${p.speed_level}`, 'dim', 'Print speed'));
+    if (p.wifi_signal) {
+      const dbm = parseInt(p.wifi_signal, 10);
+      pr.push(chip(`Wi-Fi ${p.wifi_signal}`, dbm <= -80 ? 'bad' : dbm <= -70 ? 'warn' : 'dim', 'Printer Wi-Fi signal'));
+    }
+    if (p.print_error) pr.push(chip(`error ${p.print_error}`, 'bad', 'Printer error code'));
+    if (p.hms && p.hms.length) pr.push(chip(`${p.hms.length} printer warning${p.hms.length > 1 ? 's' : ''}`, 'warn', 'HMS codes: ' + p.hms.join(', ')));
+  }
+  $('devPrinter').innerHTML = pr.join('');
+}
+
 function render() {
   const p = state.printer, j = state.job;
   $('printerDot').className = 'dot ' + (p.connected ? 'ok' : 'bad');
@@ -261,6 +322,8 @@ function render() {
   const ph = state.phone;
   $('phoneDot').className = 'dot ' + (ph.ok === null ? '' : ph.ok ? 'ok' : 'bad');
   $('phoneText').textContent = ph.ok === null ? 'phone: no contact yet' : ph.ok ? `phone ok ${state.ack_mode_active ? '· acks on' : ''}` : 'phone: ' + (ph.last_error || 'error');
+
+  renderDevices();
 
   const sel = $('jobSelect');
   const opts = state.jobs.map(x => `<option value="${x.id}">${x.name} · ${new Date(x.started_at * 1000).toLocaleDateString()} · ${x.status}</option>`).join('');

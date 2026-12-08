@@ -2,6 +2,7 @@
 
   /capture?layer=&job=&sample=  -> "takes" the next photo from SOURCE_DIR, then acks to the server
   /upload?job=&batch=&files=    -> tars the listed photos (or all new ones) and POSTs them to the server
+  /status                       -> reports battery, storage, etc. to /api/phone/status
 
 python sim/fake_phone.py <source photo dir> --server http://127.0.0.1:8000 [--port 8099] [--drop 0.15]
 """
@@ -88,6 +89,15 @@ def delete(q):
         "job": q.get("job", [""])[0], "batch": q.get("batch", [""])[0], "result": f"{d} 0"}, timeout=5)
 
 
+def status(q):
+    # like the macro: sysfs-style values from the shell script + MacroDroid magic text
+    n = len(list(CAMERA.glob("IMG_*.jpg")))
+    requests.get(f"{args.server}/api/phone/status", params={
+        "bat": 76, "st": "Charging", "bt": 341, "ct": 47200, "tot": 236000000, "free": 61000000,
+        "n": n, "up": 200000.5, "mbat": "[battery]", "mbt": "[battery_temp]", "mpow": "[power]",
+        "front": "1"}, timeout=5)
+
+
 def alert(q):
     print("ALERT:", q.get("msg", [""])[0])
 
@@ -96,7 +106,8 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         q = parse_qs(u.query, keep_blank_values=True)
-        fn = {"/capture": capture, "/upload": upload, "/delete": delete, "/alert": alert}.get(u.path)
+        fn = {"/capture": capture, "/upload": upload, "/delete": delete, "/alert": alert,
+              "/status": status}.get(u.path)
         if not fn:
             self.send_response(404)
             self.end_headers()

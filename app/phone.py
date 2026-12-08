@@ -39,3 +39,7 @@ class Phone:
 
     def alert(self, job_id, message):
         return self._post("alert", {"job": job_id, "msg": message})
+
+    def request_status(self):
+        # The phone answers by calling GET {cb}/api/phone/status with battery, storage, etc.
+        return self._post("status", {})

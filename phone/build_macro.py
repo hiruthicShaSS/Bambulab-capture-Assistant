@@ -3,7 +3,8 @@
 python phone/build_macro.py <backup.mdr> <out.mdr>
 
 The output is the same backup with:
-  * the new macro added (triggers capture / upload / delete / alert on MacroDroid's HTTP server)
+  * the new macro added (triggers capture / upload / delete / alert / status on MacroDroid's
+    HTTP server)
   * the old "3D Printer Timelapse" macro disabled (it listens on /capture too)
 
 Every request from the server carries its parameters in the query string, including
@@ -59,6 +60,10 @@ def if_trigger(trigger, phone_ip_port, extra_constraints=()):
              m_triggerName=f"HTTP Server Request: http://{phone_ip_port}/{trigger['identifier']}")
     return base("IfConditionAction", childrenCollapsed=False, dontLogIfConditionIsFalse=True,
                 m_constraintList=[c, *extra_constraints])
+
+
+def else_():
+    return base("ElseAction")
 
 
 def end_if():
@@ -163,6 +168,24 @@ rm -f {TAR_PATH}
 echo "$D $L\""""
 
 
+# Phone health for the dashboard. Non-root shell: sysfs values may be blocked by SELinux on some
+# phones, so the request also carries MacroDroid's own magic text for battery and power, and the
+# server takes whichever arrived. Output is a query string.
+STATUS_SCRIPT = f"""B=/sys/class/power_supply/battery
+cap=$(cat $B/capacity 2>/dev/null); st=$(cat $B/status 2>/dev/null | tr ' ' '_'); bt=$(cat $B/temp 2>/dev/null)
+ct=0
+for z in /sys/class/thermal/thermal_zone*/temp; do
+  t=$(cat "$z" 2>/dev/null) || continue
+  case "$t" in ''|*[!0-9]*) continue;; esac
+  [ "$t" -gt "$ct" ] && [ "$t" -lt 130000 ] && ct=$t
+done
+set -- $(df -k /sdcard 2>/dev/null | tail -n 1)
+n=$(ls {CAMERA_DIR} 2>/dev/null | grep -c '^IMG_')
+up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+echo "bat=$cap&st=$st&bt=$bt&ct=$ct&tot=$2&free=$4&n=$n&up=$up"
+"""
+
+
 def build_macro(phone_ip_port, old_macro):
     # Keep the old macro's "Open Camera in front" check, but only for captures.
     cam_constraints = [copy.deepcopy(c) for c in old_macro["m_constraintList"]
@@ -174,7 +197,10 @@ def build_macro(phone_ip_port, old_macro):
                    and OPEN_CAMERA in json.dumps(a))
     shutter["m_SIGUID"] = guid()
 
-    t_cap, t_up, t_del, t_alert = (http_trigger(n) for n in ("capture", "upload", "delete", "alert"))
+    t_cap, t_up, t_del, t_alert, t_stat = (http_trigger(n) for n in
+                                          ("capture", "upload", "delete", "alert", "status"))
+    status_url = (f"{Q % 'cb'}/api/phone/status?{{lv=out}}"
+                  "&mbat=[battery]&mbt=[battery_temp]&mpow=[power]&front=")
     cb = Q % "cb"
     actions = [
         if_trigger(t_cap, phone_ip_port, cam_constraints),
@@ -200,12 +226,22 @@ def build_macro(phone_ip_port, old_macro):
         if_trigger(t_alert, phone_ip_port),
         notification("3D print alert", Q % "msg"),
         end_if(),
+
+        if_trigger(t_stat, phone_ip_port),
+        shell(STATUS_SCRIPT, "out", timeout=15),
+        base("IfConditionAction", childrenCollapsed=False, dontLogIfConditionIsFalse=True,
+             m_constraintList=[{**copy.deepcopy(c), "m_SIGUID": guid()} for c in cam_constraints]),
+        http_request(status_url + "1", timeout=10),
+        else_(),
+        http_request(status_url + "0", timeout=10),
+        end_if(),
+        end_if(),
     ]
     macro = copy.deepcopy(old_macro)
     macro.update({
         "m_GUID": guid(), "m_name": "Bambu Capture Assistant",
-        "m_description": "Driven by the bambulab-capture-assistant server: capture, upload, delete, alert.",
-        "m_enabled": True, "m_triggerList": [t_cap, t_up, t_del, t_alert], "m_actionList": actions,
+        "m_description": "Driven by the bambulab-capture-assistant server: capture, upload, delete, alert, status.",
+        "m_enabled": True, "m_triggerList": [t_cap, t_up, t_del, t_alert, t_stat], "m_actionList": actions,
         "m_constraintList": [], "localVariables": [var("q", T_DICT), var("out", T_STRING)],
         "lastEditedTimestamp": 0,
     })

@@ -7,7 +7,7 @@ The phone runs one macro, **Bambu Capture Assistant**, built by
 
 ## What the macro does
 
-All four triggers are MacroDroid HTTP server requests on port 8080. Their URL parameters land in
+All five triggers are MacroDroid HTTP server requests on port 8080. Their URL parameters land in
 the local dictionary `q`. The server sends `cb=<its own URL>` with every request, so the macro has
 no server address built in.
 
@@ -17,6 +17,10 @@ no server address built in.
 | `/upload?job&batch&files&cb` | `tar` the listed photos into `/sdcard/Download/bambu_batch.tar` (no list = everything since the last upload) | `POST {cb}/api/phone/batch?job&batch`, body = that file |
 | `/delete?job&batch&files&cb` | `rm` the listed `IMG_*.jpg` from `DCIM/OpenCamera`, remove the tar | `GET {cb}/api/phone/deleted?job&batch&result=<deleted> <left>` |
 | `/alert?msg&cb` | notification "3D print alert" with `msg` | none |
+| `/status?cb` | shell: battery level/status/temp from sysfs, hottest thermal zone, `df` of `/sdcard`, photo count, uptime → `out`; then checks whether Open Camera is in front | `GET {cb}/api/phone/status?<out>&mbat=[battery]&mbt=[battery_temp]&mpow=[power]&front=1\|0` |
+
+The `/status` trigger (dashboard device stats) is not tested on the phone yet: the sysfs reads
+may be blocked on some phones, which is why the MacroDroid magic text values ride along.
 
 Tested on the phone over USB: capture + ack, a 2-photo tar upload, a final upload, automatic
 deletion after the render (3 deleted, 0 left), and the alert notification.

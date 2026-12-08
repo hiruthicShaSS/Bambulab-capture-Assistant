@@ -58,7 +58,11 @@ class Tracker:
             "connected": False, "gcode_state": None, "layer": None, "total_layers": None,
             "percent": None, "remaining_min": None, "name": None, "file": None,
             "task_id": None, "last_report": None, "error": None,
+            "nozzle_temp": None, "nozzle_target": None, "bed_temp": None, "bed_target": None,
+            "wifi_signal": None, "speed_level": None, "fan": None, "print_error": None, "hms": [],
         }
+        self.device = {}  # phone health from its last /api/phone/status report
+        self._last_status_ask = 0.0
         self.phone_status = {"ok": None, "last_ok": None, "last_error": None, "last_error_at": None}
         self.events: list[dict] = []  # recent activity, newest last
         self.monitor = None  # FailureMonitor, set by main
@@ -176,6 +180,20 @@ class Tracker:
                 p["file"] = data["gcode_file"]
             if "task_id" in data:
                 p["task_id"] = data["task_id"]
+            for src, dst in (("nozzle_temper", "nozzle_temp"), ("nozzle_target_temper", "nozzle_target"),
+                             ("bed_temper", "bed_temp"), ("bed_target_temper", "bed_target"),
+                             ("wifi_signal", "wifi_signal"), ("spd_lvl", "speed_level"),
+                             ("print_error", "print_error")):
+                if src in data:
+                    p[dst] = data[src]
+            if "cooling_fan_speed" in data:  # 0..15
+                try:
+                    p["fan"] = round(int(data["cooling_fan_speed"]) / 15 * 100)
+                except (TypeError, ValueError):
+                    pass
+            if "hms" in data:
+                p["hms"] = [f"{h.get('attr', 0):08X}_{h.get('code', 0):08X}" for h in data["hms"]
+                            if isinstance(h, dict)]
 
             state = p["gcode_state"]
             key = f"{p['task_id']}|{p['name']}|{p['file']}"
@@ -619,10 +637,60 @@ class Tracker:
             self._enqueue(job, layer, retry=True)
             return True
 
+    STATUS_EVERY = 60  # seconds between phone health requests
+
+    def on_phone_status(self, q):
+        """Phone health report (query params from the macro's /status reply)."""
+        def num(*keys):
+            for k in keys:
+                v = (q.get(k) or "").strip()
+                try:
+                    return float(v)
+                except ValueError:
+                    continue  # empty, or magic text MacroDroid did not replace ("[battery]")
+            return None
+
+        d = {"at": time.time()}
+        d["battery"] = num("bat", "mbat")
+        bt = num("bt")
+        d["battery_temp"] = bt / 10 if bt is not None and bt > 100 else bt  # sysfs: tenths of a degree
+        if d["battery_temp"] is None:
+            d["battery_temp"] = num("mbt")
+        ct = num("ct")
+        d["cpu_temp"] = (ct / 1000 if ct > 1000 else ct) if ct else None  # millidegrees
+        st = (q.get("st") or "").replace("_", " ").strip()
+        pw = (q.get("mpow") or "").strip().lower()
+        if st:
+            d["charging"] = st.lower() in ("charging", "full")
+            d["power_state"] = st
+        elif pw in ("on", "off"):
+            d["charging"] = pw == "on"
+            d["power_state"] = "plugged in" if pw == "on" else "on battery"
+        else:
+            d["charging"] = d["power_state"] = None
+        tot, free = num("tot"), num("free")
+        d["storage_total_gb"] = round(tot / 1024 / 1024, 1) if tot else None
+        d["storage_free_gb"] = round(free / 1024 / 1024, 1) if free is not None and tot else None
+        d["photos_on_phone"] = int(num("n")) if num("n") is not None else None
+        up = num("up")
+        d["uptime_h"] = round(up / 3600, 1) if up else None
+        front = (q.get("front") or "").strip()
+        d["camera_in_front"] = None if front not in ("0", "1") else front == "1"
+        with self.lock:
+            self.device = d
+
+    def _ask_phone_status(self):
+        ok, info = self.phone.request_status()
+        if not ok:
+            log.debug("Phone status request failed: %s", info)  # every minute: keep the log quiet
+
     def run(self):
         last_flush = 0
         while not self._stop.is_set():
             try:
+                if time.time() - self._last_status_ask > self.STATUS_EVERY:
+                    self._last_status_ask = time.time()
+                    threading.Thread(target=self._ask_phone_status, daemon=True).start()
                 self.tick()
                 if time.time() - last_flush > 1:
                     self._flush()

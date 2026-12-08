@@ -51,6 +51,11 @@ The dashboard runs at `http://192.168.1.10:1060`. Phone side: see [PHONE_SETUP.m
   (a new frame every 2-8 s, which is what the A1 sends over the LAN). The server only reads the
   camera while a dashboard is open, and stops 30 s after the last viewer. `PRINTER_CAMERA=0`
   turns it off.
+* **Device status** (top right): the phone's battery and charging state, battery and hottest-sensor
+  temperature, free storage, photos on the phone, uptime and whether Open Camera is in front
+  (asked every minute through the macro's `/status` trigger); and the printer's nozzle and bed
+  temperatures, fan, speed, Wi-Fi signal and error/HMS codes from its MQTT reports. Chips turn
+  amber or red when something needs attention.
 * You can drop photos or a zip onto the dashboard to add them by hand. **Capture now** and
   **Upload from phone now** are for testing.
 
@@ -80,6 +85,7 @@ a cancelled print).
 | GET | `/api/state?job=` | everything the dashboard shows |
 | POST | `/api/settings` | JSON with any settings to change |
 | GET/POST | `/api/phone/ack?layer=&file=&job=&sample=` | phone: photo saved |
+| GET/POST | `/api/phone/status?bat=&st=&bt=&ct=&tot=&free=&n=&up=&front=` | phone: health report |
 | POST | `/api/phone/batch?job=&batch=` | phone: raw tar/zip/jpg body or multipart |
 | POST | `/api/capture` | shoot now |
 | POST | `/api/jobs/{id}/flush` | ask the phone to upload now |
