@@ -16,7 +16,7 @@ from .tracker import ENDED, Tracker
 STATIC = Path(__file__).with_name("static")
 
 
-def create_app(tracker: Tracker, printer=None) -> FastAPI:
+def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
     app = FastAPI(title="Bambu capture assistant")
     tmp_base = tracker.data_dir / "tmp"
 
@@ -41,6 +41,7 @@ def create_app(tracker: Tracker, printer=None) -> FastAPI:
                 "printer": tracker.printer,
                 "phone": tracker.phone_status,
                 "ack_mode_active": tracker.ack_mode(),
+                "camera": camera.status() if camera else None,
                 "settings": tracker.settings.values,
                 "jobs": [{"id": j["id"], "name": j["name"], "status": j["status"],
                           "started_at": j["started_at"]} for j in jobs[:50]],
@@ -235,6 +236,18 @@ def create_app(tracker: Tracker, printer=None) -> FastAPI:
         async def debug_report(request: Request):
             tracker.on_report(await request.json())
             return {"ok": True}
+
+    if camera is not None:
+        @app.get("/api/printer/camera.jpg")
+        def printer_camera(after: int = 0):
+            """Live view: the newest printer camera frame. With `after` (the X-Frame of the frame
+            you have), waits up to 8 s for a newer one, so a loop of requests is a live feed."""
+            jpg, seq, at = camera.latest(after=after)
+            if jpg is None:
+                raise HTTPException(503, camera.error or "no frame from the printer camera yet")
+            return Response(jpg, media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store", "X-Frame": str(seq),
+                                     "X-Frame-Age": f"{time.time() - at:.1f}"})
 
     if printer is not None:
         @app.post("/api/printer/refresh")

@@ -48,6 +48,13 @@
   .preview { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--bg); border-radius: 10px; display: block; }
   .preview-empty { aspect-ratio: 4/3; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; }
   .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .full { grid-column: span 12; }
+  .cam-head { display: flex; align-items: baseline; gap: 12px; }
+  .cam-head h2 { margin: 0; }
+  .cam-head .note { margin: 0; }
+  .cam-head button { margin-left: auto; }
+  .cam { width: 100%; max-height: 460px; object-fit: contain; background: #000; border-radius: 10px; display: block; margin-top: 10px; }
+  .cam-off { height: 120px; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; margin-top: 10px; }
   button { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 550; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   button:disabled { opacity: .45; cursor: not-allowed; }
@@ -125,6 +132,16 @@
   </section>
 
   <div class="grid" style="margin-top:14px">
+    <section class="card full" id="camCard" hidden>
+      <div class="cam-head">
+        <h2>Printer camera</h2>
+        <span class="note" id="camNote"></span>
+        <button id="btnCam">Pause</button>
+      </div>
+      <img class="cam" id="camImg" alt="Live view from the printer camera" hidden>
+      <div class="cam-off" id="camOff">Connecting to the printer camera…</div>
+    </section>
+
     <section class="card wide">
       <h2>Layers</h2>
       <div class="strip" id="strip"></div>
@@ -385,6 +402,54 @@ async function upload(files) {
   $('actNote').textContent = `Uploading ${files.length} file(s)…`;
   await act(() => api(`/api/jobs/${state.job.id}/upload`, {method: 'POST', body: fd}), 'Upload done.');
 }
+
+// ---- live printer camera: ask for a frame newer than the one shown, repeat while visible
+const cam = {on: localStorage.getItem('cam') !== 'off', seq: 0, shownAt: 0, running: false, url: null};
+$('btnCam').onclick = () => {
+  cam.on = !cam.on;
+  localStorage.setItem('cam', cam.on ? 'on' : 'off');
+  camLoop();
+  camUi();
+};
+function camUi(msg) {
+  $('btnCam').textContent = cam.on ? 'Pause' : 'Show';
+  if (!cam.on) { $('camNote').textContent = 'paused'; $('camImg').hidden = true; $('camOff').hidden = false; $('camOff').textContent = 'Paused'; return; }
+  if (msg !== undefined) $('camNote').textContent = msg;
+}
+async function camLoop() {
+  if (cam.running) return;
+  cam.running = true;
+  try {
+    while (cam.on && !document.hidden && state && state.camera) {
+      try {
+        const r = await fetch(`/api/printer/camera.jpg?after=${cam.seq}`, {cache: 'no-store'});
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+        const seq = parseInt(r.headers.get('X-Frame') || '0', 10);
+        if (seq !== cam.seq) {  // also accepts a lower number: the server restarted
+          cam.seq = seq;
+          cam.shownAt = Date.now() / 1000 - parseFloat(r.headers.get('X-Frame-Age') || '0');
+          const url = URL.createObjectURL(await r.blob());
+          $('camImg').src = url;
+          if (cam.url) URL.revokeObjectURL(cam.url);
+          cam.url = url;
+          $('camImg').hidden = false; $('camOff').hidden = true;
+        }
+      } catch (e) {
+        $('camImg').hidden = true; $('camOff').hidden = false;
+        $('camOff').textContent = `No picture from the printer camera (${e.message})`;
+        await new Promise(res => setTimeout(res, 5000));
+      }
+    }
+  } finally { cam.running = false; }
+}
+setInterval(() => {
+  const has = !!(state && state.camera);
+  $('camCard').hidden = !has;
+  if (!has || !cam.on) { camUi(); return; }
+  camUi(cam.shownAt ? `live · picture from ${Math.max(0, Math.round(Date.now() / 1000 - cam.shownAt))}s ago` : 'connecting…');
+  camLoop();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) camLoop(); });
 
 refresh();
 setInterval(refresh, 1500);

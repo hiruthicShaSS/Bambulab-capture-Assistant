@@ -47,6 +47,10 @@ The dashboard runs at `http://192.168.1.10:1060`. Phone side: see [PHONE_SETUP.m
   real failure photos for tuning. `python sim/check_failure.py <photo dir> [--fake-from N]`
   replays a folder. It only sees photos once a batch arrives, so a smaller batch size means
   faster detection.
+* **Printer camera**: a live view from the printer's own camera at the top of the dashboard
+  (a new frame every 2-8 s, which is what the A1 sends over the LAN). The server only reads the
+  camera while a dashboard is open, and stops 30 s after the last viewer. `PRINTER_CAMERA=0`
+  turns it off.
 * You can drop photos or a zip onto the dashboard to add them by hand. **Capture now** and
   **Upload from phone now** are for testing.
 
@@ -83,3 +87,4 @@ a cancelled print).
 | GET | `/api/jobs/{id}/download/all` | zip |
 | POST | `/api/jobs/{id}/render[?force=1]` | start the render |
 | GET | `/api/jobs/{id}/download/final` | mp4 |
+| GET | `/api/printer/camera.jpg?after=N` | newest printer camera frame; waits up to 8 s for one newer than frame N (`X-Frame` header) |
