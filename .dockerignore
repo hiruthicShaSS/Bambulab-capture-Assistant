@@ -5,3 +5,5 @@ sim/
 env/
 .env
 phone/
+.tunnel/
+.pending/
