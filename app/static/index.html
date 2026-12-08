@@ -94,6 +94,10 @@
     <button id="btnDismiss">It's fine, keep watching</button>
   </section>
 
+  <section class="alert" id="camAlert" hidden>
+    <div><b>The phone is not taking photos</b><span id="camAlertText"></span></div>
+  </section>
+
   <section class="stats">
     <div class="card stat">
       <h2>Layers printed</h2>
@@ -312,6 +316,9 @@ function render() {
     const src = `/api/jobs/${j.id}/latest.jpg?w=400&n=${j.image_count}`;
     if ($('alertImg').getAttribute('src') !== src) $('alertImg').src = src;
   }
+  const ca = j.camera_alert;
+  $('camAlert').hidden = !ca || j.status !== 'printing';
+  if (ca) $('camAlertText').textContent = ` No photo since layer ${ca.since_layer} (${j.miss_streak} layers). Bring Open Camera to the front on the phone and keep the screen on; this clears with the next photo.`;
   const pc = j.phone_cleanup;
   $('btnCleanup').disabled = !done || !j.image_count;
   $('cleanNote').textContent = !pc ? '' : pc.status === 'done' ? `Phone: ${pc.deleted} photos deleted.`

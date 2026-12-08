@@ -266,6 +266,10 @@ class Tracker:
         L["state"] = "uploaded" if L["state"] == "uploaded" else "captured"
         L["captured_at"] = time.time()
         L["samples_ok"] += 1
+        job["miss_streak"] = 0
+        if job.get("camera_alert"):
+            job["camera_alert"] = None
+            self.event(f"Photos are arriving again (layer {layer})", job=job)
         if file:
             L["files"].append(file)
             job["files"][file] = {"layer": layer, "sample": sample, "acked_at": time.time(),
@@ -497,6 +501,7 @@ class Tracker:
                 continue
             if n < newest:
                 L["state"] = "missed"
+                self._camera_miss(job, n)
                 self._mark(job)
                 continue
             # newest finished layer still has no photo: shoot again right now
@@ -509,7 +514,23 @@ class Tracker:
             else:
                 L["state"] = "missed"
                 self.event(f"Layer {n} missed after {L['attempts']} attempts", "warn", job)
+                self._camera_miss(job, n)
                 self._mark(job)
+
+    CAMERA_MISS_ALERT = 3  # layers in a row the phone accepted but never photographed
+
+    def _camera_miss(self, job, layer):
+        """A requested layer got no photo. After a few in a row, warn: Open Camera is
+        probably not in front (screen locked, app closed), and the macro skips silently."""
+        job["miss_streak"] = job.get("miss_streak", 0) + 1
+        if job["miss_streak"] < self.CAMERA_MISS_ALERT or job.get("camera_alert"):
+            return
+        job["camera_alert"] = {"at": time.time(), "since_layer": layer - job["miss_streak"] + 1}
+        msg = (f"No photos for {job['miss_streak']} layers in a row. "
+               "Is Open Camera open and in front, with the screen on?")
+        self.event(msg, "error", job)
+        threading.Thread(target=self.phone.alert, daemon=True,
+                         args=(job["id"], f"Timelapse: {msg}")).start()
 
     # ------------------------------------------------------------------ failure alerts
 
@@ -638,6 +659,7 @@ class Tracker:
             "failure": {k: v for k, v in job.get("failure", {}).items() if k != "scores"},
             "failure_scores": job.get("failure", {}).get("scores", [])[-120:],
             "phone_cleanup": job.get("phone_cleanup"),
+            "camera_alert": job.get("camera_alert"), "miss_streak": job.get("miss_streak", 0),
             "image_count": sum(1 for v in job["files"].values() if v["uploaded"]),
         }
 
