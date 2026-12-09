@@ -35,7 +35,6 @@
   select, input, button { font: inherit; color: inherit; }
   select, input { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
   .spacer { flex: 1; }
-  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
   .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
   .stats { grid-column: span 12; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
@@ -44,7 +43,6 @@
   .stat .sub { color: var(--muted); font-size: 13px; }
   .bar { height: 6px; background: var(--s-new); border-radius: 99px; overflow: hidden; margin-top: 10px; }
   .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
-  .wide { grid-column: span 8; } .side { grid-column: span 4; }
   .strip { display: flex; flex-wrap: wrap; gap: 2px; }
   .strip i { width: 9px; height: 14px; border-radius: 2px; background: var(--s-new); }
   .strip i.uploaded { background: var(--s-uploaded); } .strip i.captured { background: var(--s-captured); }
@@ -55,12 +53,16 @@
   .preview { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--bg); border-radius: 10px; display: block; }
   .preview-empty { aspect-ratio: 4/3; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; }
   .btns { display: flex; gap: 10px; flex-wrap: wrap; }
-  .full { grid-column: span 12; }
+  /* two columns: progress on the left, camera + controls on the right */
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
+  .col { display: grid; gap: 14px; min-width: 0; }
+  @media (max-width: 960px) { .cols { grid-template-columns: minmax(0, 1fr); } }
   .cam-head { display: flex; align-items: baseline; gap: 12px; }
   .cam-head h2 { margin: 0; }
   .cam-head .note { margin: 0; }
   .cam-head button { margin-left: auto; }
-  .cam { width: 100%; max-height: 460px; object-fit: contain; background: #000; border-radius: 10px; display: block; margin-top: 10px; }
+  .cam { width: 100%; max-height: 420px; object-fit: contain; background: #000; border-radius: 10px; display: block; margin-top: 10px; }
+  .cam[hidden], .cam-off[hidden] { display: none; }
   .cam-off { height: 120px; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; margin-top: 10px; }
   button { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 550; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -88,7 +90,6 @@
   .alert button { margin-left: auto; background: #fff; color: #111; border: 0; }
   @media (max-width: 860px) {
     .stats { grid-template-columns: repeat(2, 1fr); }
-    .wide, .side { grid-column: span 12; }
   }
 </style>
 </head>
@@ -142,105 +143,108 @@
     </div>
   </section>
 
-  <div class="grid" style="margin-top:14px">
-    <section class="card full" id="camCard" hidden>
-      <div class="cam-head">
-        <h2>Printer camera</h2>
-        <span class="note" id="camNote"></span>
-        <button id="btnCam">Pause</button>
-      </div>
-      <img class="cam" id="camImg" alt="Live view from the printer camera" hidden>
-      <div class="cam-off" id="camOff">Connecting to the printer camera…</div>
-    </section>
+  <div class="cols">
+    <div class="col">
+      <section class="card">
+        <h2>Layers</h2>
+        <div class="strip" id="strip"></div>
+        <div class="legend">
+          <span style="--c:var(--s-uploaded)">on server</span>
+          <span style="--c:var(--s-captured)">captured, on phone</span>
+          <span style="--c:var(--s-requested)">waiting for phone</span>
+          <span style="--c:var(--s-missed)">missed</span>
+          <span style="--c:var(--s-new)">not printed yet</span>
+          <span style="--c:transparent;outline:1.5px solid var(--ink)">re-captured</span>
+        </div>
+      </section>
 
-    <section class="card wide">
-      <h2>Layers</h2>
-      <div class="strip" id="strip"></div>
-      <div class="legend">
-        <span style="--c:var(--s-uploaded)">on server</span>
-        <span style="--c:var(--s-captured)">captured, on phone</span>
-        <span style="--c:var(--s-requested)">waiting for phone</span>
-        <span style="--c:var(--s-missed)">missed</span>
-        <span style="--c:var(--s-new)">not printed yet</span>
-        <span style="--c:transparent;outline:1.5px solid var(--ink)">re-captured</span>
-      </div>
-    </section>
+      <section class="card">
+        <h2>Activity</h2>
+        <div class="log" id="log"></div>
+      </section>
 
-    <section class="card side">
-      <h2>Downloads</h2>
-      <div class="btns">
-        <button id="btnAll">Download all photos</button>
-        <button id="btnFinal" class="primary">Download final video</button>
-        <button id="btnCleanup">Delete photos from phone</button>
-      </div>
-      <div class="bar" id="renderBarWrap" hidden><div id="renderBar"></div></div>
-      <div class="note" id="dlNote"></div>
-      <div class="note" id="cleanNote"></div>
-      <details style="margin-top:10px">
-        <summary>Video options</summary>
-        <form class="settings" id="renderForm" style="margin-top:10px">
-          <label>Stabilize
-            <select name="render_stabilize"><option value="bed">bed (print still)</option><option value="scene">scene (frame still)</option><option value="none">none</option></select>
+      <section class="card">
+        <h2>Batches</h2>
+        <table><thead><tr><th>#</th><th>Why</th><th>Photos</th><th>Status</th><th>Asked</th></tr></thead><tbody id="batches"></tbody></table>
+      </section>
+    </div>
+    <div class="col">
+      <section class="card" id="camCard" hidden>
+        <div class="cam-head">
+          <h2>Printer camera</h2>
+          <span class="note" id="camNote"></span>
+          <button id="btnCam">Pause</button>
+        </div>
+        <img class="cam" id="camImg" alt="Live view from the printer camera" hidden>
+        <div class="cam-off" id="camOff">Connecting to the printer camera…</div>
+      </section>
+
+      <section class="card">
+        <h2>Downloads</h2>
+        <div class="btns">
+          <button id="btnAll">Download all photos</button>
+          <button id="btnFinal" class="primary">Download final video</button>
+          <button id="btnCleanup">Delete photos from phone</button>
+        </div>
+        <div class="bar" id="renderBarWrap" hidden><div id="renderBar"></div></div>
+        <div class="note" id="dlNote"></div>
+        <div class="note" id="cleanNote"></div>
+        <details style="margin-top:10px">
+          <summary>Video options</summary>
+          <form class="settings" id="renderForm" style="margin-top:10px">
+            <label>Stabilize
+              <select name="render_stabilize"><option value="bed">bed (print still)</option><option value="scene">scene (frame still)</option><option value="none">none</option></select>
+            </label>
+            <label>FPS <input name="render_fps" type="number" min="1" max="120"></label>
+            <label>Hold last frame (s) <input name="render_hold_last" type="number" step="0.5" min="0"></label>
+            <label class="full">Bed area (x0,y0,x1,y1) <input name="render_roi"></label>
+          </form>
+          <div class="btns" style="margin-top:10px"><button id="btnRerender">Render again</button></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Latest photo</h2>
+        <div id="previewWrap"><div class="preview-empty">No photos on the server yet</div></div>
+        <div class="btns" style="margin-top:12px">
+          <button id="btnCapture">Capture now</button>
+          <button id="btnFlush">Upload from phone now</button>
+        </div>
+        <div class="note" id="actNote"></div>
+        <label class="drop" id="drop">Drop photos or a zip here to add them by hand
+          <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.zip,.tar" hidden>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Capture settings</h2>
+        <form class="settings" id="settingsForm">
+          <label>Batch size <input name="batch_size" type="number" min="1"></label>
+          <label>Photos per layer <input name="samples_per_layer" type="number" min="1" max="5"></label>
+          <label>Wait for phone ack
+            <select name="ack_mode"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
           </label>
-          <label>FPS <input name="render_fps" type="number" min="1" max="120"></label>
-          <label>Hold last frame (s) <input name="render_hold_last" type="number" step="0.5" min="0"></label>
-          <label class="full">Bed area (x0,y0,x1,y1) <input name="render_roi"></label>
+          <label>Ack timeout (s) <input name="ack_timeout" type="number" step="0.5" min="1"></label>
+          <label>Max attempts / layer <input name="max_attempts" type="number" min="1"></label>
+          <label>Capture delay (s) <input name="capture_delay" type="number" step="0.5" min="0"></label>
+          <label>Auto-render at end
+            <select name="auto_render"><option value="1">on</option><option value="0">off</option></select>
+          </label>
+          <label>Delete from phone after video
+            <select name="delete_after_render"><option value="1">on</option><option value="0">off</option></select>
+          </label>
+          <label>Failure detection
+            <select name="failure_detection"><option value="1">on</option><option value="0">off</option></select>
+          </label>
+          <label>On suspected failure
+            <select name="failure_action"><option value="alert">alert only</option><option value="pause">alert + pause printer</option></select>
+          </label>
+          <label class="full">Phone URL <input name="phone_url"></label>
+          <label class="full">Server URL as seen by the phone <input name="public_url"></label>
         </form>
-        <div class="btns" style="margin-top:10px"><button id="btnRerender">Render again</button></div>
-      </details>
-    </section>
-
-    <section class="card wide">
-      <h2>Activity</h2>
-      <div class="log" id="log"></div>
-    </section>
-
-    <section class="card side">
-      <h2>Latest photo</h2>
-      <div id="previewWrap"><div class="preview-empty">No photos on the server yet</div></div>
-      <div class="btns" style="margin-top:12px">
-        <button id="btnCapture">Capture now</button>
-        <button id="btnFlush">Upload from phone now</button>
-      </div>
-      <div class="note" id="actNote"></div>
-      <label class="drop" id="drop">Drop photos or a zip here to add them by hand
-        <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.zip,.tar" hidden>
-      </label>
-    </section>
-
-    <section class="card wide">
-      <h2>Batches</h2>
-      <table><thead><tr><th>#</th><th>Why</th><th>Photos</th><th>Status</th><th>Asked</th></tr></thead><tbody id="batches"></tbody></table>
-    </section>
-
-    <section class="card side">
-      <h2>Capture settings</h2>
-      <form class="settings" id="settingsForm">
-        <label>Batch size <input name="batch_size" type="number" min="1"></label>
-        <label>Photos per layer <input name="samples_per_layer" type="number" min="1" max="5"></label>
-        <label>Wait for phone ack
-          <select name="ack_mode"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
-        </label>
-        <label>Ack timeout (s) <input name="ack_timeout" type="number" step="0.5" min="1"></label>
-        <label>Max attempts / layer <input name="max_attempts" type="number" min="1"></label>
-        <label>Capture delay (s) <input name="capture_delay" type="number" step="0.5" min="0"></label>
-        <label>Auto-render at end
-          <select name="auto_render"><option value="1">on</option><option value="0">off</option></select>
-        </label>
-        <label>Delete from phone after video
-          <select name="delete_after_render"><option value="1">on</option><option value="0">off</option></select>
-        </label>
-        <label>Failure detection
-          <select name="failure_detection"><option value="1">on</option><option value="0">off</option></select>
-        </label>
-        <label>On suspected failure
-          <select name="failure_action"><option value="alert">alert only</option><option value="pause">alert + pause printer</option></select>
-        </label>
-        <label class="full">Phone URL <input name="phone_url"></label>
-        <label class="full">Server URL as seen by the phone <input name="public_url"></label>
-      </form>
-      <div class="note" id="setNote"></div>
-    </section>
+        <div class="note" id="setNote"></div>
+      </section>
+    </div>
   </div>
 </main>
 
