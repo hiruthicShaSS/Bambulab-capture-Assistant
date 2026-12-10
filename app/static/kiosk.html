@@ -104,6 +104,40 @@
     .layer-cell.requested { background-color: #FFB95F; opacity: 0.55; }
     .layer-cell.missed { background-color: #FFB4A1; }
     .layer-cell.late { box-shadow: inset 0 0 0 1.5px #E4E2DC; }
+
+    /* Print complete / failed blinking reminder popup */
+    @keyframes outcomePopIn {
+      0% { opacity: 0; transform: scale(0.88); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes outcomeBeaconOk {
+      0%, 100% { box-shadow: inset 0 0 90px 10px rgba(75, 226, 119, 0.55); }
+      50% { box-shadow: inset 0 0 18px 2px rgba(75, 226, 119, 0.12); }
+    }
+    @keyframes outcomeBeaconFail {
+      0%, 100% { box-shadow: inset 0 0 95px 12px rgba(255, 59, 48, 0.65); }
+      50% { box-shadow: inset 0 0 18px 2px rgba(255, 59, 48, 0.12); }
+    }
+    @keyframes outcomeLedBlink {
+      0%, 100% { opacity: 1; transform: scale(1.22); box-shadow: 0 0 12px 3px currentColor; }
+      50% { opacity: 0.18; transform: scale(0.82); box-shadow: none; }
+    }
+    @keyframes outcomeIconPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .outcome-card { animation: outcomePopIn 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .outcome-ok { animation: outcomeBeaconOk 0.7s ease-in-out infinite; }
+    .outcome-fail { animation: outcomeBeaconFail 0.55s ease-in-out infinite; }
+    .outcome-led {
+      width: 11px;
+      height: 11px;
+      border-radius: 9999px;
+      background-color: currentColor;
+      animation: outcomeLedBlink 0.7s ease-in-out infinite;
+    }
+    .outcome-led-alt { animation-delay: 0.35s; }
+    .outcome-icon-wrap { animation: outcomeIconPulse 0.85s ease-in-out infinite; }
   </style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased select-none">
@@ -475,11 +509,94 @@
     </main>
   </div>
 
+  <!-- PRINT COMPLETE / FAILED BLINKING POPUP (auto-dismisses after 30s) -->
+  <div id="outcomeOverlay" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm cursor-pointer">
+    <div id="outcomeCard" class="outcome-card relative w-[520px] max-w-[90vw] rounded-xl bg-surface-container-low border-2 overflow-hidden shadow-2xl">
+      <div id="outcomeLedsTop" class="flex items-center justify-between px-4 py-2.5 bg-surface-container-lowest/90 border-b border-outline-variant/30"></div>
+      <div class="px-7 py-6 flex flex-col items-center text-center gap-3">
+        <div id="outcomeIconWrap" class="outcome-icon-wrap w-20 h-20 rounded-full flex items-center justify-center">
+          <span id="outcomeIcon" class="material-symbols-outlined text-[48px]" aria-hidden="true">check_circle</span>
+        </div>
+        <span id="outcomeBadge" class="inline-block px-2.5 py-1 rounded-[2px] font-mono font-bold text-[12px] leading-none tracking-widest uppercase">PRINT COMPLETE</span>
+        <h2 id="outcomeTitle" class="font-headline text-[24px] leading-tight font-bold text-on-surface"></h2>
+        <p id="outcomeMeta" class="font-mono text-[13px] text-on-surface-variant tabular-nums"></p>
+        <div class="flex items-center gap-2 mt-1 text-[11px] font-mono text-outline">
+          <span>Auto-dismiss in <strong id="outcomeSecs" class="text-on-surface tabular-nums">30s</strong></span>
+          <span>·</span>
+          <span>Tap anywhere to close</span>
+        </div>
+      </div>
+      <div id="outcomeLedsBottom" class="flex items-center justify-between px-4 py-2.5 bg-surface-container-lowest/90 border-t border-outline-variant/30"></div>
+      <div class="w-full h-1.5 bg-surface-container-highest overflow-hidden">
+        <div id="outcomeBar" class="h-full" style="width: 100%"></div>
+      </div>
+    </div>
+  </div>
+
 <script>
 const $ = id => document.getElementById(id);
 let state = null, lastPreview = null;
 const ALERT_TTL_MS = 30000;
 const alertShownAt = {failKey: null, failAt: 0, camKey: null, camAt: 0};
+const outcomeState = {lastId: null, lastStatus: null, shownKey: null, until: 0, totalMs: ALERT_TTL_MS, timer: null};
+
+function hideOutcomePopup() {
+  if (outcomeState.timer) {
+    clearInterval(outcomeState.timer);
+    outcomeState.timer = null;
+  }
+  $('outcomeOverlay').hidden = true;
+}
+
+function showOutcomePopup(mode, job, ttlMs = ALERT_TTL_MS) {
+  hideOutcomePopup();
+  const isOk = mode === 'finished';
+  const colorCls = isOk ? 'text-primary' : 'text-[#FF3B30]';
+  const ledsHtml = (offset) => Array.from({length: 12}, (_, i) =>
+    `<span class="outcome-led ${((i + offset) % 2) ? 'outcome-led-alt' : ''} ${colorCls}"></span>`
+  ).join('');
+  $('outcomeLedsTop').innerHTML = ledsHtml(0);
+  $('outcomeLedsBottom').innerHTML = ledsHtml(1);
+
+  $('outcomeOverlay').className = `fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm cursor-pointer ${isOk ? 'outcome-ok' : 'outcome-fail'}`;
+  $('outcomeCard').className = `outcome-card relative w-[520px] max-w-[90vw] rounded-xl bg-surface-container-low border-2 overflow-hidden shadow-2xl ${isOk ? 'border-primary' : 'border-[#FF3B30]'}`;
+  $('outcomeIconWrap').className = `outcome-icon-wrap w-20 h-20 rounded-full flex items-center justify-center ${isOk ? 'bg-primary/20 text-primary' : 'bg-[#FF3B30]/20 text-[#FF3B30]'}`;
+  $('outcomeIcon').textContent = isOk ? 'check_circle' : 'error';
+  $('outcomeBadge').textContent = isOk ? 'PRINT COMPLETE' : 'PRINT FAILED';
+  $('outcomeBadge').className = `inline-block px-2.5 py-1 rounded-[2px] font-mono font-bold text-[12px] leading-none tracking-widest uppercase ${isOk ? 'bg-primary text-on-primary' : 'bg-[#FF3B30] text-white'}`;
+  $('outcomeTitle').textContent = (job && job.name) || 'Print Job';
+
+  const parts = [];
+  if (job) {
+    if (job.total_layers) parts.push(`${job.completed_layers ?? 0}/${job.total_layers} layers`);
+    if (job.photos_captured != null) parts.push(`${job.photos_captured} photos`);
+    if (job.started_at) {
+      const secs = Math.max(0, Math.round(((job.ended_at || Date.now() / 1000) - job.started_at)));
+      const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
+      parts.push(h > 0 ? `${h}h ${m}m` : `${m}m`);
+    }
+  }
+  $('outcomeMeta').textContent = parts.join(' · ') || (isOk ? 'Ready to remove from build plate' : 'Check printer status');
+  $('outcomeBar').className = `h-full ${isOk ? 'bg-primary' : 'bg-[#FF3B30]'}`;
+
+  outcomeState.totalMs = Math.max(1000, ttlMs);
+  outcomeState.until = Date.now() + outcomeState.totalMs;
+  $('outcomeOverlay').hidden = false;
+
+  const tick = () => {
+    const rem = outcomeState.until - Date.now();
+    if (rem <= 0) {
+      hideOutcomePopup();
+      return;
+    }
+    $('outcomeSecs').textContent = `${Math.ceil(rem / 1000)}s`;
+    $('outcomeBar').style.width = `${Math.max(0, Math.min(100, (rem / outcomeState.totalMs) * 100))}%`;
+  };
+  tick();
+  outcomeState.timer = setInterval(tick, 100);
+}
+$('outcomeOverlay').onclick = hideOutcomePopup;
+window.testOutcomePopup = (mode = 'finished') => showOutcomePopup(mode, state && state.job, ALERT_TTL_MS);
 
 const fmtTime = t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
 const pct = (a, b) => b ? Math.min(100, 100 * a / b) : 0;
@@ -1152,6 +1269,20 @@ function render() {
   // Quick Buttons
   $('btnCapture').disabled = done;
   $('btnFlush').disabled = !!inflight;
+
+  // Print Complete / Failed 30s Blinking Reminder Popup
+  if (j.status === 'finished' || j.status === 'failed') {
+    const key = `${j.id}:${j.status}`;
+    const transitioned = outcomeState.lastId === j.id && outcomeState.lastStatus && !['finished', 'failed'].includes(outcomeState.lastStatus);
+    const ageMs = j.ended_at ? (nowMs - j.ended_at * 1000) : Infinity;
+    const justEnded = ageMs >= 0 && ageMs < ALERT_TTL_MS;
+    if ((transitioned || justEnded) && outcomeState.shownKey !== key) {
+      outcomeState.shownKey = key;
+      showOutcomePopup(j.status, j, transitioned ? ALERT_TTL_MS : Math.max(3000, ALERT_TTL_MS - ageMs));
+    }
+  }
+  outcomeState.lastId = j.id;
+  outcomeState.lastStatus = j.status;
 
   // Recent Batches (latest 5)
   $('batchesCount').textContent = String(j.batches.length);
