@@ -1,260 +1,933 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Print timelapse</title>
-<style>
-  :root {
-    --bg: #f4f3ef; --card: #ffffff; --ink: #1d1d1b; --muted: #6d6a63; --line: #e3e0d8;
-    --accent: #0f766e; --accent-ink: #ffffff; --warn: #b45309; --bad: #b91c1c;
-    --s-uploaded: #0f766e; --s-captured: #5eb5ab; --s-requested: #e0a33a; --s-missed: #c2412d; --s-new: #e3e0d8;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #151614; --card: #1e1f1c; --ink: #ecebe6; --muted: #9a978e; --line: #33342f;
-      --accent: #2dd4bf; --accent-ink: #062a26; --warn: #f2b25c; --bad: #f87171;
-      --s-uploaded: #2dd4bf; --s-captured: #1f7d72; --s-requested: #d9962c; --s-missed: #e2553d; --s-new: #33342f;
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A1 Print Studio — Bambu Lab A1 Assistant</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    /** @type {import('tailwindcss').Config} */
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'primary': '#4BE277',
+            'on-primary': '#003915',
+            'primary-container': '#22C55E',
+            'on-primary-container': '#004B1E',
+            'secondary': '#FFB4A1',
+            'on-secondary': '#5D1805',
+            'secondary-container': '#7F301B',
+            'on-secondary-container': '#FFA087',
+            'tertiary': '#FFB5AB',
+            'on-tertiary': '#60130D',
+            'tertiary-container': '#FF8B7C',
+            'on-tertiary-container': '#76231B',
+            'error': '#FFB4AB',
+            'on-error': '#690005',
+            'error-container': '#93000A',
+            'on-error-container': '#FFDAD6',
+            'warning': '#FFB95F',
+            'on-warning': '#472A00',
+            'warning-container': '#653E00',
+            'on-warning-container': '#FFDDB8',
+            'background': '#131410',
+            'on-background': '#E4E2DC',
+            'surface': '#131410',
+            'surface-dim': '#131410',
+            'surface-bright': '#393935',
+            'surface-container-lowest': '#0E0F0B',
+            'surface-container-low': '#1B1C18',
+            'surface-container': '#1F201C',
+            'surface-container-high': '#292A26',
+            'surface-container-highest': '#343531',
+            'on-surface': '#E4E2DC',
+            'surface-variant': '#3D4A3D',
+            'on-surface-variant': '#BCCBB9',
+            'outline': '#869585',
+            'outline-variant': '#3D4A3D',
+            'inverse-surface': '#E4E2DC',
+            'inverse-on-surface': '#30312D',
+            'inverse-primary': '#006E2F',
+          },
+          borderRadius: {
+            'xs': '4px',
+            'sm': '8px',
+            'DEFAULT': '12px',
+            'md': '12px',
+            'lg': '16px',
+            'xl': '20px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section': '24px',
+            'page-margin': '24px',
+          },
+          fontFamily: {
+            'display': ['"Space Grotesk"', 'sans-serif'],
+            'headline': ['"Space Grotesk"', 'sans-serif'],
+            'title': ['"Geist"', 'system-ui', 'sans-serif'],
+            'body': ['"Geist"', 'system-ui', 'sans-serif'],
+            'label': ['"Geist"', 'system-ui', 'sans-serif'],
+            'mono': ['"Space Mono"', 'ui-monospace', 'monospace'],
+          },
+          fontSize: {
+            'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+            'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+            'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+            'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+            'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+          },
+          transitionDuration: {
+            'state-change': '120ms',
+            'surface-enter': '200ms',
+          },
+          transitionTimingFunction: {
+            'state-change': 'ease-out',
+            'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
     }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
-  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 60px; }
-  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
-  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .dot.ok { background: var(--s-uploaded); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
-  .dev { margin-left: auto; display: grid; gap: 5px; justify-items: end; }
-  .dev .row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-  .dev .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 2px; }
-  .chip { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .chip.warn { border-color: var(--warn); color: var(--warn); }
-  .chip.bad { border-color: var(--bad); color: var(--bad); font-weight: 600; }
-  .chip.dim { color: var(--muted); }
-  select, input, button { font: inherit; color: inherit; }
-  select, input { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
-  .spacer { flex: 1; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
-  .stats { grid-column: span 12; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .stat .big { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .stat .big small { font-size: 18px; color: var(--muted); font-weight: 500; }
-  .stat .sub { color: var(--muted); font-size: 13px; }
-  .bar { height: 6px; background: var(--s-new); border-radius: 99px; overflow: hidden; margin-top: 10px; }
-  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
-  .strip { display: flex; flex-wrap: wrap; gap: 2px; }
-  .strip i { width: 9px; height: 14px; border-radius: 2px; background: var(--s-new); }
-  .strip i.uploaded { background: var(--s-uploaded); } .strip i.captured { background: var(--s-captured); }
-  .strip i.requested { background: var(--s-requested); } .strip i.missed { background: var(--s-missed); }
-  .strip i.late { outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 10px; }
-  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c); vertical-align: -1px; }
-  .preview { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--bg); border-radius: 10px; display: block; }
-  .preview-empty { aspect-ratio: 4/3; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; }
-  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
-  /* two columns: progress on the left, camera + controls on the right */
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
-  .col { display: grid; gap: 14px; min-width: 0; }
-  @media (max-width: 960px) { .cols { grid-template-columns: minmax(0, 1fr); } }
-  .cam-head { display: flex; align-items: baseline; gap: 12px; }
-  .cam-head h2 { margin: 0; }
-  .cam-head .note { margin: 0; }
-  .cam-head button { margin-left: auto; }
-  .cam { width: 100%; max-height: 420px; object-fit: contain; background: #000; border-radius: 10px; display: block; margin-top: 10px; }
-  .cam[hidden], .cam-off[hidden] { display: none; }
-  .cam-off { height: 120px; display: grid; place-items: center; color: var(--muted); background: var(--bg); border-radius: 10px; margin-top: 10px; }
-  button { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 550; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  button.primary:disabled { background: var(--card); border-color: var(--line); color: var(--muted); opacity: 1; }
-  button:not(:disabled):hover { filter: brightness(1.06); }
-  .note { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 1.2em; }
-  .log { font: 12.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-height: 260px; overflow: auto; }
-  .log div { padding: 2px 0; border-bottom: 1px dashed var(--line); }
-  .log .warn { color: var(--warn); } .log .error { color: var(--bad); }
-  .log time { color: var(--muted); margin-right: 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 550; }
-  form.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
-  form.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
-  form.settings label.full { grid-column: span 2; }
-  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 12px; text-align: center; color: var(--muted); font-size: 13px; margin-top: 12px; cursor: pointer; }
-  .drop.over { border-color: var(--accent); color: var(--ink); }
-  .alert { display: flex; gap: 14px; align-items: center; background: var(--bad); color: #fff; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; }
-  .alert[hidden] { display: none; }
-  .alert img { width: 160px; border-radius: 8px; }
-  .alert b { font-size: 17px; display: block; }
-  .alert button { margin-left: auto; background: #fff; color: #111; border: 0; }
-  @media (max-width: 860px) {
-    .stats { grid-template-columns: repeat(2, 1fr); }
-  }
-</style>
+    .drop-zone.over {
+      border-color: #4BE277 !important;
+      color: #E4E2DC !important;
+      background-color: #292A26 !important;
+    }
+    .layer-cell {
+      height: 10px;
+      border-radius: 3px;
+      background-color: #343531;
+      cursor: pointer;
+      position: relative;
+      transition: opacity 120ms ease-out, transform 120ms ease-out, box-shadow 120ms ease-out;
+    }
+    .layer-cell:hover {
+      transform: scale(1.25);
+      box-shadow: 0 0 0 1.5px #E4E2DC;
+      z-index: 2;
+    }
+    .layer-cell.selected {
+      transform: scale(1.3);
+      box-shadow: 0 0 0 2px #4BE277, 0 0 10px rgba(75, 226, 119, 0.75);
+      z-index: 3;
+    }
+    .layer-cell.uploaded { background-color: #4BE277; }
+    .layer-cell.captured { background-color: #FFB95F; }
+    .layer-cell.requested { background-color: #FFB95F; opacity: 0.55; }
+    .layer-cell.missed { background-color: #FFB4A1; }
+    .layer-cell.late { box-shadow: inset 0 0 0 1.5px #E4E2DC; }
+    .layer-cell.dimmed { opacity: 0.14; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #343531; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #4A4C46; }
+  </style>
 </head>
-<body>
-<main>
-  <header>
-    <h1 id="title">Print timelapse</h1>
-    <span class="pill"><span class="dot" id="printerDot"></span><span id="printerText">printer</span></span>
-    <span class="pill"><span class="dot" id="phoneDot"></span><span id="phoneText">phone</span></span>
-    <span class="spacer"></span>
-    <select id="jobSelect" aria-label="Print job"></select>
-    <div class="dev" aria-label="Device status">
-      <div class="row" id="devPhone"></div>
-      <div class="row" id="devPrinter"></div>
-    </div>
-  </header>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-[1440px] mx-auto px-gutter-md sm:px-page-margin py-gutter-lg gap-section">
 
-  <section class="alert" id="alert" hidden>
-    <img id="alertImg" alt="Photo that triggered the alert">
-    <div><b>This print may have failed</b><span id="alertText"></span></div>
-    <button id="btnDismiss">It's fine, keep watching</button>
-  </section>
-
-  <section class="alert" id="camAlert" hidden>
-    <div><b>The phone is not taking photos</b><span id="camAlertText"></span></div>
-  </section>
-
-  <section class="stats">
-    <div class="card stat">
-      <h2>Layers printed</h2>
-      <div class="big" id="sLayers">–</div>
-      <div class="sub" id="sLayersSub"></div>
-      <div class="bar"><div id="bLayers"></div></div>
-    </div>
-    <div class="card stat">
-      <h2>Layers captured</h2>
-      <div class="big" id="sCaptured">–</div>
-      <div class="sub" id="sCapturedSub"></div>
-      <div class="bar"><div id="bCaptured"></div></div>
-    </div>
-    <div class="card stat">
-      <h2>Photos on server</h2>
-      <div class="big" id="sUploaded">–</div>
-      <div class="sub" id="sUploadedSub"></div>
-      <div class="bar"><div id="bUploaded"></div></div>
-    </div>
-    <div class="card stat">
-      <h2>Missed layers</h2>
-      <div class="big" id="sMissed">–</div>
-      <div class="sub" id="sMissedSub"></div>
-    </div>
-  </section>
-
-  <div class="cols">
-    <div class="col">
-      <section class="card">
-        <h2>Layers</h2>
-        <div class="strip" id="strip"></div>
-        <div class="legend">
-          <span style="--c:var(--s-uploaded)">on server</span>
-          <span style="--c:var(--s-captured)">captured, on phone</span>
-          <span style="--c:var(--s-requested)">waiting for phone</span>
-          <span style="--c:var(--s-missed)">missed</span>
-          <span style="--c:var(--s-new)">not printed yet</span>
-          <span style="--c:transparent;outline:1.5px solid var(--ink)">re-captured</span>
+    <!-- Top Command Bar -->
+    <header class="bg-surface-container-low rounded-lg px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex flex-wrap items-center gap-gutter-md min-w-0">
+        <div class="w-10 h-10 rounded-md bg-surface-container-high flex items-center justify-center text-primary shrink-0">
+          <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">precision_manufacturing</span>
         </div>
-      </section>
-
-      <section class="card">
-        <h2>Activity</h2>
-        <div class="log" id="log"></div>
-      </section>
-
-      <section class="card">
-        <h2>Batches</h2>
-        <table><thead><tr><th>#</th><th>Why</th><th>Photos</th><th>Status</th><th>Asked</th></tr></thead><tbody id="batches"></tbody></table>
-      </section>
-    </div>
-    <div class="col">
-      <section class="card" id="camCard" hidden>
-        <div class="cam-head">
-          <h2>Printer camera</h2>
-          <span class="note" id="camNote"></span>
-          <button id="btnCam">Pause</button>
+        <div class="flex flex-col gap-gutter-xs min-w-0">
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <h1 id="title" class="font-headline text-headline-md text-on-surface">Bambu Lab A1 Studio</h1>
+            <span id="printerBadge" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant">
+              <span id="printerDot" class="w-2 h-2 rounded-full bg-outline shrink-0" aria-hidden="true"></span>
+              <span id="printerText" class="font-label text-label-sm">Connecting…</span>
+            </span>
+            <span id="phoneBadge" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant">
+              <span id="phoneDot" class="w-2 h-2 rounded-full bg-outline shrink-0" aria-hidden="true"></span>
+              <span id="phoneText" class="font-label text-label-sm">Phone</span>
+            </span>
+          </div>
+          <div class="flex items-center gap-gutter-sm">
+            <label for="jobSelect" class="sr-only">Active print job</label>
+            <select id="jobSelect" aria-label="Print job" class="max-w-full sm:max-w-[520px] truncate bg-surface-container-lowest border border-outline-variant rounded-sm px-gutter-sm py-gutter-xs font-body text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+              <option>Loading prints…</option>
+            </select>
+          </div>
         </div>
-        <img class="cam" id="camImg" alt="Live view from the printer camera" hidden>
-        <div class="cam-off" id="camOff">Connecting to the printer camera…</div>
-      </section>
+      </div>
 
-      <section class="card">
-        <h2>Downloads</h2>
-        <div class="btns">
-          <button id="btnAll">Download all photos</button>
-          <button id="btnFinal" class="primary">Download final video</button>
-          <button id="btnCleanup">Delete photos from phone</button>
+      <!-- View Switcher Tabs -->
+      <nav aria-label="Workspace views">
+        <div role="tablist" aria-label="Workspace views" class="inline-flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded-full bg-surface-container-lowest">
+          <button role="tab" id="tab-monitor" type="button" aria-selected="true" aria-controls="panel-monitor" tabindex="0" onclick="switchMainView('monitor')" class="px-gutter-md py-gutter-xs rounded-full bg-surface-container-highest text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span>Live Monitor</span>
+          </button>
+          <button role="tab" id="tab-config" type="button" aria-selected="false" aria-controls="panel-config" tabindex="-1" onclick="switchMainView('config')" class="px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span>Capture Configuration</span>
+          </button>
+          <button role="tab" id="tab-maintenance" type="button" aria-selected="false" aria-controls="panel-maintenance" tabindex="-1" onclick="switchMainView('maintenance')" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span>Maintenance &amp; Troubleshooting</span>
+            <span id="maintBadge" hidden class="inline-flex items-center justify-center px-1.5 min-w-[20px] h-5 rounded-full bg-warning-container text-on-warning-container font-mono text-mono-sm tabular-nums">0</span>
+          </button>
         </div>
-        <div class="bar" id="renderBarWrap" hidden><div id="renderBar"></div></div>
-        <div class="note" id="dlNote"></div>
-        <div class="note" id="cleanNote"></div>
-        <details style="margin-top:10px">
-          <summary>Video options</summary>
-          <form class="settings" id="renderForm" style="margin-top:10px">
-            <label>Stabilize
-              <select name="render_stabilize"><option value="bed">bed (print still)</option><option value="scene">scene (frame still)</option><option value="none">none</option></select>
+      </nav>
+    </header>
+
+    <!-- Active Failure Alert Banner -->
+    <section id="alert" hidden class="bg-error-container text-on-error-container rounded-lg p-gutter-md flex flex-wrap items-center gap-gutter-md cursor-pointer hover:brightness-110 transition-all duration-state-change">
+      <img id="alertImg" alt="Photo that triggered the alert" class="w-36 sm:w-40 aspect-[4/3] object-cover rounded-sm bg-surface-container-lowest shrink-0">
+      <div class="flex flex-col gap-gutter-xs flex-1 min-w-[200px]">
+        <div class="flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>
+          <strong class="font-title text-title-md">This print may have failed</strong>
+          <span class="ml-1 px-2 py-0.5 rounded-full bg-on-error-container/15 font-label text-label-sm">Click to inspect ±5 frames →</span>
+        </div>
+        <span id="alertText" class="text-body-sm"></span>
+      </div>
+      <button id="btnDismiss" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm bg-on-error-container text-on-error font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change shrink-0">
+        <span>It's fine, keep watching</span>
+      </button>
+    </section>
+
+    <!-- Active Camera Alert Banner -->
+    <section id="camAlert" hidden class="bg-warning-container text-on-warning-container rounded-lg px-gutter-md py-gutter-sm flex flex-wrap items-center gap-gutter-sm">
+      <span class="material-symbols-outlined text-body-md shrink-0" aria-hidden="true">no_photography</span>
+      <div class="flex flex-col sm:flex-row sm:items-center gap-gutter-xs text-body-sm">
+        <strong class="font-label text-label-lg">The phone is not taking photos</strong>
+        <span id="camAlertText"></span>
+      </div>
+    </section>
+
+    <!-- VIEW 1: LIVE MONITOR -->
+    <main id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+      <!-- LEFT COLUMN: KPIs & Hardware Telemetry (4 cols) -->
+      <div class="lg:col-span-4 flex flex-col gap-gutter-md">
+
+        <!-- 4 KPI Cards (2x2 Grid) -->
+        <section aria-label="Print and capture progress" class="grid grid-cols-2 gap-gutter-sm items-stretch">
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">Layers Printed</h2>
+              <span class="material-symbols-outlined text-primary text-body-md" aria-hidden="true">layers</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="sLayers" class="font-headline text-headline-lg text-on-surface tabular-nums">–</span>
+              <span id="sLayersTotal" class="font-mono text-mono-sm text-outline tabular-nums"></span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                <div id="bLayers" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="sLayersSub" class="text-body-sm text-on-surface-variant tabular-nums">Waiting for print</p>
+            </div>
+          </article>
+
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">Captured</h2>
+              <span class="material-symbols-outlined text-primary text-body-md" aria-hidden="true">photo_camera</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="sCaptured" class="font-headline text-headline-lg text-on-surface tabular-nums">–</span>
+              <span id="sCapturedTotal" class="font-mono text-mono-sm text-outline tabular-nums"></span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                <div id="bCaptured" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="sCapturedSub" class="text-body-sm text-on-surface-variant">–</p>
+            </div>
+          </article>
+
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">On Server</h2>
+              <span class="material-symbols-outlined text-warning text-body-md" aria-hidden="true">cloud_upload</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="sUploaded" class="font-headline text-headline-lg text-on-surface tabular-nums">–</span>
+              <span id="sUploadedTotal" class="font-mono text-mono-sm text-outline tabular-nums"></span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                <div id="bUploaded" class="h-full bg-warning rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="sUploadedSub" class="text-body-sm text-on-surface-variant tabular-nums">–</p>
+            </div>
+          </article>
+
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">Missed</h2>
+              <span id="missedIcon" class="material-symbols-outlined text-on-surface-variant text-body-md" aria-hidden="true">check_circle</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="sMissed" class="font-headline text-headline-lg text-on-surface tabular-nums">–</span>
+            </div>
+            <p id="sMissedSub" class="text-body-sm text-on-surface-variant tabular-nums">–</p>
+          </article>
+        </section>
+
+        <!-- Printer Hardware Telemetry -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-on-surface-variant text-body-md" aria-hidden="true">print</span>
+              <h2 class="font-title text-title-md text-on-surface">Printer Telemetry</h2>
+            </div>
+            <button id="printerWarnBadge" type="button" onclick="switchMainView('maintenance')" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change">
+              <span id="printerWarnIcon" class="material-symbols-outlined text-body-sm hidden" aria-hidden="true">warning</span>
+              <span id="printerWarnText" class="font-label text-label-sm tabular-nums">Offline</span>
+            </button>
+          </header>
+
+          <dl id="devPrinter" class="grid grid-cols-2 gap-gutter-sm">
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Nozzle</dt>
+              <dd id="tNozzle" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Heated Bed</dt>
+              <dd id="tBed" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Part Fan</dt>
+              <dd id="tFan" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Speed Profile</dt>
+              <dd id="tSpeed" class="font-mono text-mono-md text-on-surface">–</dd>
+            </div>
+            <div class="col-span-2 bg-surface-container rounded-sm p-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <dt class="font-label text-label-sm text-on-surface-variant">Wi-Fi Signal</dt>
+              <dd id="tWifi" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- Phone Rig Telemetry -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-on-surface-variant text-body-md" aria-hidden="true">smartphone</span>
+              <h2 class="font-title text-title-md text-on-surface">Phone Capture Rig</h2>
+            </div>
+            <span id="phoneCamState" class="font-label text-label-sm text-outline">No status yet</span>
+          </header>
+
+          <p id="phoneStaleNote" hidden class="text-body-sm text-warning bg-warning-container/40 rounded-sm px-gutter-sm py-gutter-xs"></p>
+
+          <dl id="devPhone" class="grid grid-cols-2 gap-gutter-sm">
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Battery</dt>
+              <dd id="pBattery" class="font-mono text-mono-md text-on-surface tabular-nums flex items-center gap-gutter-xs">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Device Temp</dt>
+              <dd id="pTemp" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">Free Storage</dt>
+              <dd id="pStorage" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <dt class="font-label text-label-sm text-on-surface-variant">On Phone</dt>
+              <dd id="pPhotos" class="font-mono text-mono-md text-on-surface tabular-nums">–</dd>
+            </div>
+          </dl>
+        </section>
+
+      </div>
+
+      <!-- CENTER COLUMN: Dual Visual Stage & Layer Matrix (5 cols) -->
+      <div class="lg:col-span-5 flex flex-col gap-gutter-md">
+
+        <!-- Printer Live Camera Feed -->
+        <section id="camCard" hidden class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm flex-wrap">
+              <h2 class="font-title text-title-md text-on-surface">Printer Camera</h2>
+              <span id="camNote" class="font-mono text-mono-sm text-primary tabular-nums">Connecting…</span>
+            </div>
+            <button id="btnCam" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest transition-colors duration-state-change">
+              <span id="btnCamIcon" class="material-symbols-outlined text-body-sm" aria-hidden="true">pause</span>
+              <span id="btnCamLabel">Pause</span>
+            </button>
+          </header>
+          <div class="rounded-md overflow-hidden bg-surface-container-lowest">
+            <img id="camImg" alt="Live view from the printer camera" hidden class="w-full aspect-video object-contain bg-black block">
+            <div id="camOff" class="w-full aspect-video flex items-center justify-center text-body-sm text-on-surface-variant px-gutter-md text-center">
+              Connecting to the printer camera…
+            </div>
+          </div>
+        </section>
+
+        <!-- Latest Phone Timelapse Photo + Manual Triggers -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm flex-wrap">
+            <div class="flex items-center gap-gutter-sm flex-wrap">
+              <h2 class="font-title text-title-md text-on-surface">Latest Phone Photo</h2>
+              <span id="latestPhotoMeta" class="font-mono text-mono-sm text-on-surface-variant tabular-nums"></span>
+            </div>
+          </header>
+
+          <div id="previewWrap" class="rounded-md overflow-hidden bg-surface-container-lowest">
+            <div class="w-full aspect-[4/3] flex flex-col items-center justify-center gap-gutter-xs text-on-surface-variant">
+              <span class="material-symbols-outlined text-headline-lg text-outline" aria-hidden="true">photo_library</span>
+              <span class="text-body-sm">No photos on the server yet</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button id="btnCapture" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container disabled:opacity-45 disabled:cursor-not-allowed transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">photo_camera</span>
+              <span>Capture now</span>
+            </button>
+            <button id="btnFlush" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg hover:bg-surface-container-highest disabled:opacity-45 disabled:cursor-not-allowed transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">upload</span>
+              <span>Upload from phone</span>
+            </button>
+          </div>
+
+          <p id="actNote" class="text-body-sm text-primary min-h-[16px] empty:hidden"></p>
+
+          <label id="drop" class="drop-zone cursor-pointer rounded-sm border border-dashed border-outline-variant bg-surface-container px-gutter-md py-gutter-sm flex items-center justify-center gap-gutter-sm text-on-surface-variant hover:border-outline transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">folder_zip</span>
+            <span class="text-body-sm">Drop photos or a .zip archive here to add frames manually</span>
+            <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.zip,.tar" hidden>
+          </label>
+        </section>
+
+        <!-- Layer Capture Matrix -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 class="font-title text-title-md text-on-surface">Layer Matrix</h2>
+              <span id="matrixCount" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">0 / 0</span>
+            </div>
+            <button id="btnRecapFilter" type="button" aria-pressed="false" class="px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">
+              <span>Re-captured only</span>
+            </button>
+          </header>
+
+          <!-- Matrix Grid -->
+          <div id="strip" class="grid grid-cols-[repeat(16,minmax(0,1fr))] sm:grid-cols-[repeat(24,minmax(0,1fr))] gap-gutter-xs" aria-label="Layer capture status grid"></div>
+
+          <!-- Legend -->
+          <footer class="flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-xs text-body-sm text-on-surface-variant">
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-xs bg-primary" aria-hidden="true"></span>
+              <span id="legUploaded" class="tabular-nums">On server (0)</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-xs bg-warning" aria-hidden="true"></span>
+              <span id="legCaptured" class="tabular-nums">On phone (0)</span>
+            </div>
+            <div id="legWaitingWrap" hidden class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-xs bg-warning/55" aria-hidden="true"></span>
+              <span id="legWaiting" class="tabular-nums">Waiting (0)</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-xs bg-secondary" aria-hidden="true"></span>
+              <span id="legMissed" class="tabular-nums">Missed (0)</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-xs bg-surface-container-highest" aria-hidden="true"></span>
+              <span id="legPending" class="tabular-nums">Pending (0)</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-xs border border-on-surface" aria-hidden="true"></span>
+              <span id="legLate" class="tabular-nums">Re-captured (0)</span>
+            </div>
+          </footer>
+        </section>
+
+      </div>
+
+      <!-- RIGHT COLUMN: Downloads, Activity & Batches (3 cols) -->
+      <div class="lg:col-span-3 flex flex-col gap-gutter-md">
+
+        <!-- Downloads & Video Options -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-title text-title-md text-on-surface">Downloads &amp; Timelapse</h2>
+              <p id="dlNote" class="text-body-sm text-on-surface-variant tabular-nums">Waiting for print data…</p>
+            </div>
+          </header>
+
+          <div id="renderBarWrap" hidden class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+            <div id="renderBar" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <button id="btnAll" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg hover:bg-surface-container-highest disabled:opacity-45 disabled:cursor-not-allowed transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">download</span>
+              <span>Download all photos</span>
+            </button>
+            <button id="btnFinal" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-70 disabled:cursor-not-allowed transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">movie</span>
+              <span>Download final video</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <button id="btnCleanup" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container text-error font-label text-label-lg hover:bg-error-container hover:text-on-error-container disabled:text-on-surface-variant disabled:bg-surface-container disabled:opacity-60 disabled:cursor-not-allowed transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete</span>
+              <span>Delete photos from phone</span>
+            </button>
+            <p id="cleanNote" class="text-body-sm text-on-surface-variant empty:hidden"></p>
+          </div>
+
+          <details class="bg-surface-container rounded-sm px-gutter-md py-gutter-sm">
+            <summary class="cursor-pointer font-label text-label-lg text-on-surface-variant hover:text-on-surface select-none">
+              <span>Video render options</span>
+            </summary>
+            <form id="renderForm" class="mt-gutter-sm pt-gutter-sm border-t border-outline-variant flex flex-col gap-gutter-sm">
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant">Stabilize</span>
+                <select name="render_stabilize" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-sm py-gutter-xs font-body text-body-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                  <option value="bed">bed (print still)</option>
+                  <option value="scene">scene (frame still)</option>
+                  <option value="none">none</option>
+                </select>
+              </label>
+              <div class="grid grid-cols-2 gap-gutter-sm">
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-on-surface-variant">FPS</span>
+                  <input name="render_fps" type="number" min="1" max="120" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-sm py-gutter-xs font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-on-surface-variant">Hold last (s)</span>
+                  <input name="render_hold_last" type="number" step="0.5" min="0" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-sm py-gutter-xs font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                </label>
+              </div>
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant">Bed area (x0,y0,x1,y1)</span>
+                <input name="render_roi" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-sm py-gutter-xs font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+              </label>
+              <button id="btnRerender" type="button" class="mt-gutter-xs w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest disabled:opacity-45 disabled:cursor-not-allowed transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">refresh</span>
+                <span>Render again</span>
+              </button>
+            </form>
+          </details>
+        </section>
+
+        <!-- Activity & Batches Tabbed Inspector -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <div role="tablist" aria-label="Capture logs" class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-full bg-surface-container-lowest">
+              <button role="tab" id="tab-activity" type="button" aria-selected="true" aria-controls="panel-activity" tabindex="0" onclick="switchLogTab('activity')" class="px-gutter-md py-gutter-xs rounded-full bg-surface-container-highest text-on-surface font-label text-label-sm transition-colors duration-state-change">
+                <span>Activity</span>
+              </button>
+              <button role="tab" id="tab-batches" type="button" aria-selected="false" aria-controls="panel-batches" tabindex="-1" onclick="switchLogTab('batches')" class="px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">
+                <span id="batchesTabLabel">Batches (0)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Activity Panel -->
+          <div id="panel-activity" role="tabpanel" aria-labelledby="tab-activity">
+            <div id="log" class="custom-scroll flex flex-col gap-gutter-xs font-mono text-mono-sm max-h-[340px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Batches Panel -->
+          <div id="panel-batches" role="tabpanel" aria-labelledby="tab-batches" hidden class="custom-scroll overflow-x-auto max-h-[340px] overflow-y-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-outline-variant text-on-surface-variant">
+                  <th class="py-gutter-sm pr-gutter-sm font-label text-label-sm">#</th>
+                  <th class="py-gutter-sm pr-gutter-sm font-label text-label-sm">Trigger</th>
+                  <th class="py-gutter-sm pr-gutter-sm font-label text-label-sm">Photos</th>
+                  <th class="py-gutter-sm pr-gutter-sm font-label text-label-sm">Status</th>
+                  <th class="py-gutter-sm font-label text-label-sm">Asked</th>
+                </tr>
+              </thead>
+              <tbody id="batches" class="font-mono text-mono-sm"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- VIEW 2: CAPTURE CONFIGURATION -->
+    <section id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
+      <form id="settingsForm" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- Group 1: Batch & Capture Timing -->
+        <div class="lg:col-span-4 bg-surface-container-low rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+          <header>
+            <h2 class="font-headline text-headline-md text-on-surface">Batch &amp; Timing</h2>
+            <p class="text-body-sm text-on-surface-variant">Control how frames are queued per layer and transferred from the phone.</p>
+          </header>
+
+          <div class="flex flex-col gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Batch size</span>
+              <input name="batch_size" type="number" min="1" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
             </label>
-            <label>FPS <input name="render_fps" type="number" min="1" max="120"></label>
-            <label>Hold last frame (s) <input name="render_hold_last" type="number" step="0.5" min="0"></label>
-            <label class="full">Bed area (x0,y0,x1,y1) <input name="render_roi"></label>
-          </form>
-          <div class="btns" style="margin-top:10px"><button id="btnRerender">Render again</button></div>
-        </details>
-      </section>
-
-      <section class="card">
-        <h2>Latest photo</h2>
-        <div id="previewWrap"><div class="preview-empty">No photos on the server yet</div></div>
-        <div class="btns" style="margin-top:12px">
-          <button id="btnCapture">Capture now</button>
-          <button id="btnFlush">Upload from phone now</button>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Photos per layer</span>
+              <input name="samples_per_layer" type="number" min="1" max="5" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Max attempts / layer</span>
+              <input name="max_attempts" type="number" min="1" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Capture delay (s)</span>
+              <input name="capture_delay" type="number" step="0.5" min="0" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </label>
+          </div>
         </div>
-        <div class="note" id="actNote"></div>
-        <label class="drop" id="drop">Drop photos or a zip here to add them by hand
-          <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.zip,.tar" hidden>
-        </label>
-      </section>
 
-      <section class="card">
-        <h2>Capture settings</h2>
-        <form class="settings" id="settingsForm">
-          <label>Batch size <input name="batch_size" type="number" min="1"></label>
-          <label>Photos per layer <input name="samples_per_layer" type="number" min="1" max="5"></label>
-          <label>Wait for phone ack
-            <select name="ack_mode"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
-          </label>
-          <label>Ack timeout (s) <input name="ack_timeout" type="number" step="0.5" min="1"></label>
-          <label>Max attempts / layer <input name="max_attempts" type="number" min="1"></label>
-          <label>Capture delay (s) <input name="capture_delay" type="number" step="0.5" min="0"></label>
-          <label>Auto-render at end
-            <select name="auto_render"><option value="1">on</option><option value="0">off</option></select>
-          </label>
-          <label>Delete from phone after video
-            <select name="delete_after_render"><option value="1">on</option><option value="0">off</option></select>
-          </label>
-          <label>Failure detection
-            <select name="failure_detection"><option value="1">on</option><option value="0">off</option></select>
-          </label>
-          <label>On suspected failure
-            <select name="failure_action"><option value="alert">alert only</option><option value="pause">alert + pause printer</option></select>
-          </label>
-          <label class="full">Phone URL <input name="phone_url"></label>
-          <label class="full">Server URL as seen by the phone <input name="public_url"></label>
-        </form>
-        <div class="note" id="setNote"></div>
-      </section>
+        <!-- Group 2: Phone Sync & Network Endpoints -->
+        <div class="lg:col-span-4 bg-surface-container-low rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+          <header>
+            <h2 class="font-headline text-headline-md text-on-surface">Phone Sync &amp; Endpoints</h2>
+            <p class="text-body-sm text-on-surface-variant">Configure HTTP acknowledgements and local LAN addresses.</p>
+          </header>
+
+          <div class="flex flex-col gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Wait for phone ack</span>
+              <select name="ack_mode" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <option value="auto">auto</option>
+                <option value="on">on</option>
+                <option value="off">off</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Ack timeout (s)</span>
+              <input name="ack_timeout" type="number" step="0.5" min="1" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Phone URL</span>
+              <input name="phone_url" type="url" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Server URL as seen by phone</span>
+              <input name="public_url" type="url" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </label>
+          </div>
+        </div>
+
+        <!-- Group 3: Automation & Failure Detection -->
+        <div class="lg:col-span-4 bg-surface-container-low rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+          <header>
+            <h2 class="font-headline text-headline-md text-on-surface">Automation &amp; Safety</h2>
+            <p class="text-body-sm text-on-surface-variant">Post-print rendering, storage cleanup, and print failure rules.</p>
+          </header>
+
+          <div class="flex flex-col gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Auto-render at end</span>
+              <select name="auto_render" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <option value="1">on</option>
+                <option value="0">off</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Delete from phone after video</span>
+              <select name="delete_after_render" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <option value="1">on</option>
+                <option value="0">off</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">Failure detection</span>
+              <select name="failure_detection" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <option value="1">on</option>
+                <option value="0">off</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-lg text-on-surface-variant">On suspected failure</span>
+              <select name="failure_action" class="w-full rounded-sm bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <option value="alert">alert only</option>
+                <option value="pause">alert + pause printer</option>
+              </select>
+            </label>
+          </div>
+
+          <footer class="pt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
+            <button id="btnSaveConfig" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change">
+              <span>Save configuration</span>
+            </button>
+            <button type="button" onclick="switchMainView('monitor')" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change">
+              <span>Back to monitor</span>
+            </button>
+            <span id="setNote" class="text-body-sm text-primary"></span>
+          </footer>
+        </div>
+
+      </form>
+    </section>
+
+    <!-- VIEW 3: MAINTENANCE & TROUBLESHOOTING -->
+    <section id="panel-maintenance" role="tabpanel" aria-labelledby="tab-maintenance" hidden class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+      <!-- LEFT/CENTER COLUMN: Active Machine Issues & HMS Feed (8 cols) -->
+      <div class="lg:col-span-8 flex flex-col gap-gutter-md">
+
+        <!-- Summary Strip -->
+        <section aria-label="Machine health summary" class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm items-stretch">
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">Active Issues</h2>
+              <span id="maintActiveIcon" class="material-symbols-outlined text-primary text-body-md" aria-hidden="true">check_circle</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="maintActiveCount" class="font-headline text-headline-lg text-on-surface tabular-nums">0</span>
+              <span id="maintActiveSub" class="text-body-sm text-on-surface-variant">warnings posted</span>
+            </div>
+          </article>
+
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">Tracked Jobs</h2>
+              <span class="material-symbols-outlined text-primary text-body-md" aria-hidden="true">schedule</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="maintJobCount" class="font-headline text-headline-lg text-on-surface tabular-nums">0</span>
+              <span class="font-mono text-mono-sm text-outline">prints</span>
+            </div>
+          </article>
+
+          <article class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-sm uppercase text-on-surface-variant">Due Maintenance</h2>
+              <span class="material-symbols-outlined text-secondary text-body-md" aria-hidden="true">build</span>
+            </header>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="maintDueCount" class="font-headline text-headline-lg text-on-surface tabular-nums">0</span>
+              <span id="maintDueSub" class="text-body-sm text-on-surface-variant">tasks approaching</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Active Machine-Posted Issues Card -->
+        <section aria-label="Active machine issues" class="bg-surface-container-low rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 class="font-headline text-headline-md text-on-surface">Machine-Posted Issues</h2>
+              <span id="maintIssuesPill" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-high text-primary">
+                <span class="font-label text-label-sm tabular-nums">0 active</span>
+              </span>
+            </div>
+            <span id="maintLastSync" class="font-mono text-mono-sm text-outline tabular-nums">Waiting for telemetry…</span>
+          </header>
+
+          <!-- Live Issues Container -->
+          <div id="maintIssuesList" class="flex flex-col gap-gutter-sm"></div>
+
+          <!-- Recent Warnings & Events History -->
+          <div class="flex flex-col gap-gutter-sm pt-gutter-xs">
+            <h3 class="font-label text-label-sm uppercase text-on-surface-variant">Recent Warnings &amp; Events</h3>
+            <div id="maintHistoryList" class="flex flex-col gap-gutter-sm"></div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- RIGHT COLUMN: Maintenance Schedule & Quick Diagnostics (4 cols) -->
+      <div class="lg:col-span-4 flex flex-col gap-gutter-md">
+
+        <!-- A1 Preventive Maintenance Schedule -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-title text-title-md text-on-surface">A1 Maintenance Schedule</h2>
+              <p class="text-body-sm text-on-surface-variant">Tracked locally across prints</p>
+            </div>
+          </header>
+
+          <div id="maintSchedule" class="flex flex-col gap-gutter-sm"></div>
+        </section>
+
+        <!-- Quick Diagnostic Tools -->
+        <section class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <header>
+            <h2 class="font-title text-title-md text-on-surface">Quick Diagnostics</h2>
+            <p class="text-body-sm text-on-surface-variant">Refresh printer state or export diagnostic logs</p>
+          </header>
+
+          <div class="grid grid-cols-1 gap-gutter-sm">
+            <button id="btnDiagRefresh" type="button" class="inline-flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">sync</span>
+                <span>Refresh printer telemetry</span>
+              </span>
+              <span class="material-symbols-outlined text-body-sm text-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </button>
+
+            <button id="btnDiagCapture" type="button" class="inline-flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">phonelink_ring</span>
+                <span>Test phone capture trigger</span>
+              </span>
+              <span class="material-symbols-outlined text-body-sm text-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </button>
+
+            <button id="btnDiagCopy" type="button" class="inline-flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high text-on-surface font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">bug_report</span>
+                <span>Copy HMS diagnostic log</span>
+              </span>
+              <span class="material-symbols-outlined text-body-sm text-on-surface-variant" aria-hidden="true">content_copy</span>
+            </button>
+          </div>
+          <p id="diagNote" class="text-body-sm text-primary empty:hidden"></p>
+        </section>
+
+      </div>
+
+    </section>
+
+  </div>
+
+  <!-- Layer Hover Preview Tooltip -->
+  <div id="layerTooltip" hidden class="fixed z-50 pointer-events-none w-[240px] rounded-md bg-surface-container-high border border-outline-variant shadow-2xl p-2 flex flex-col gap-1.5">
+    <div class="flex items-center justify-between gap-2">
+      <span id="ltTitle" class="font-title text-label-lg font-semibold text-on-surface">Layer –</span>
+      <span id="ltBadge" class="px-1.5 py-0.5 rounded-xs font-mono text-[10px] uppercase bg-surface-container text-on-surface-variant">–</span>
+    </div>
+    <div id="ltImgWrap" hidden class="w-full aspect-[4/3] rounded-xs overflow-hidden bg-surface-container-lowest flex items-center justify-center">
+      <img id="ltImg" alt="Layer preview" class="w-full h-full object-contain block">
+    </div>
+    <p id="ltSub" class="font-mono text-[11px] text-on-surface-variant"></p>
+  </div>
+
+  <!-- Issue & Layer Frame Inspector Modal -->
+  <div id="inspectorModal" hidden role="dialog" aria-modal="true" aria-labelledby="inspTitle" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-[1180px] max-h-[94vh] bg-surface-container-low border border-outline-variant/60 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <header class="shrink-0 px-5 py-3.5 bg-surface-container flex items-center justify-between gap-4 border-b border-outline-variant/40">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="inspCode" class="px-2.5 py-1 rounded-xs bg-error-container text-on-error-container font-mono text-mono-sm font-bold shrink-0">ISSUE</span>
+          <div class="min-w-0">
+            <h2 id="inspTitle" class="font-headline text-headline-md text-on-surface truncate">Frame Inspector</h2>
+            <p id="inspSubtitle" class="text-body-sm text-on-surface-variant truncate"></p>
+          </div>
+        </div>
+        <button id="btnCloseInsp" type="button" aria-label="Close inspector" class="w-9 h-9 rounded-sm bg-surface-container-high hover:bg-surface-container-highest text-on-surface flex items-center justify-center shrink-0 transition-colors">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <!-- Modal Body -->
+      <div class="flex-1 min-h-0 overflow-y-auto custom-scroll p-4 sm:p-5 flex flex-col gap-4">
+        <!-- Detailed Diagnostics & Sparkline (shown for issues) -->
+        <section id="inspDetailsWrap" hidden class="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+          <dl id="inspDetailsGrid" class="md:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2"></dl>
+          <div id="inspSparkWrap" hidden class="md:col-span-4 bg-surface-container rounded-md p-3 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm uppercase text-on-surface-variant">Bed Change Score</span>
+              <span id="inspSparkPeak" class="font-mono text-mono-sm text-error tabular-nums"></span>
+            </div>
+            <svg id="inspSpark" viewBox="0 0 240 54" class="w-full h-[54px] overflow-visible"></svg>
+          </div>
+        </section>
+
+        <!-- Effect Controls Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-surface-container rounded-md px-3.5 py-2.5">
+          <div id="inspEffects" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Visual analysis effects">
+            <button type="button" data-effect="original" class="insp-eff-btn px-3 py-1 rounded-sm font-label text-label-sm transition-colors">Original</button>
+            <button type="button" data-effect="heatmap" class="insp-eff-btn px-3 py-1 rounded-sm font-label text-label-sm transition-colors">Change Heatmap</button>
+            <button type="button" data-effect="diff" class="insp-eff-btn px-3 py-1 rounded-sm font-label text-label-sm transition-colors">Diff Mask</button>
+            <button type="button" data-effect="edges" class="insp-eff-btn px-3 py-1 rounded-sm font-label text-label-sm transition-colors">Edge / Strands</button>
+            <button type="button" data-effect="contrast" class="insp-eff-btn px-3 py-1 rounded-sm font-label text-label-sm transition-colors">High Contrast</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-body-sm">
+            <label class="inline-flex items-center gap-1.5 text-on-surface-variant">
+              <span class="font-label text-label-sm">Compare:</span>
+              <select id="inspRefMode" class="rounded-xs bg-surface-container-lowest border border-outline-variant px-2 py-1 font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none">
+                <option value="prev">Prev frame</option>
+                <option value="first">Baseline (-5)</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-2 text-on-surface-variant">
+              <span class="font-label text-label-sm">Boost:</span>
+              <input id="inspBoost" type="range" min="1" max="4" step="0.25" value="2" class="w-24 accent-[#4BE277]">
+              <span id="inspBoostVal" class="font-mono text-mono-sm text-on-surface tabular-nums w-8">2.0×</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Main Canvas Stage -->
+        <div class="relative rounded-lg bg-surface-container-lowest border border-outline-variant/30 overflow-hidden flex items-center justify-center min-h-[340px] max-h-[52vh]">
+          <canvas id="inspCanvas" class="max-w-full max-h-[52vh] object-contain block"></canvas>
+          <div id="inspEmpty" hidden class="py-16 px-6 text-center flex flex-col items-center gap-2 text-on-surface-variant">
+            <span class="material-symbols-outlined text-[36px] text-outline" aria-hidden="true">image_not_supported</span>
+            <span id="inspEmptyText" class="text-body-md">No uploaded photo available for this layer.</span>
+          </div>
+          <button id="btnInspPrev" type="button" aria-label="Previous frame" class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-surface-container-high/85 hover:bg-surface-container-highest text-on-surface flex items-center justify-center shadow-lg disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_left</span>
+          </button>
+          <button id="btnInspNext" type="button" aria-label="Next frame" class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-surface-container-high/85 hover:bg-surface-container-highest text-on-surface flex items-center justify-center shadow-lg disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+          </button>
+          <div id="inspCaption" class="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/75 text-on-surface font-mono text-mono-sm tabular-nums whitespace-nowrap max-w-[92%] truncate"></div>
+        </div>
+
+        <!-- ±5 Filmstrip -->
+        <div id="inspStripWrap" class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-body-sm">
+            <span id="inspStripLabel" class="font-label text-label-sm uppercase text-on-surface-variant">Timeline (5 before · target · 5 after)</span>
+            <span class="font-mono text-mono-sm text-outline">Use ← / → keys to step frames</span>
+          </div>
+          <div id="inspStrip" class="custom-scroll flex items-stretch gap-2 overflow-x-auto pb-1.5"></div>
+        </div>
+      </div>
     </div>
   </div>
-</main>
 
 <script>
 const $ = id => document.getElementById(id);
 let selectedJob = null, state = null, waitingForFinal = false, editing = false, lastPreview = null;
+let recapOnly = false;
+let selectedMatrixLayer = null;
+let currentIssues = [];
+const dismissedHms = new Set();
 
 const fmtTime = t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
 const pct = (a, b) => b ? Math.min(100, 100 * a / b) : 0;
 const ended = s => ['finished', 'failed', 'cancelled', 'stopped'].includes(s);
+const SPEEDS = {1: 'Silent', 2: 'Standard', 3: 'Sport', 4: 'Ludicrous'};
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+}
 
 async function api(path, opts = {}) {
   const r = await fetch(path, opts);
@@ -262,120 +935,653 @@ async function api(path, opts = {}) {
   return r.json();
 }
 
+// ---- View & Tab Switchers
+function switchMainView(view) {
+  const tabs = [
+    {key: 'monitor', tab: $('tab-monitor'), panel: $('panel-monitor')},
+    {key: 'config', tab: $('tab-config'), panel: $('panel-config')},
+    {key: 'maintenance', tab: $('tab-maintenance'), panel: $('panel-maintenance')},
+  ];
+  for (const t of tabs) {
+    const active = t.key === view;
+    t.tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    t.tab.setAttribute('tabindex', active ? '0' : '-1');
+    const base = t.key === 'maintenance'
+      ? 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full font-label text-label-lg transition-colors duration-state-change'
+      : 'px-gutter-md py-gutter-xs rounded-full font-label text-label-lg transition-colors duration-state-change';
+    t.tab.className = base + (active
+      ? ' bg-surface-container-highest text-on-surface'
+      : ' text-on-surface-variant hover:text-on-surface');
+    t.panel.hidden = !active;
+  }
+}
+
+function switchLogTab(tab) {
+  const actTab = $('tab-activity'), batTab = $('tab-batches');
+  const actPanel = $('panel-activity'), batPanel = $('panel-batches');
+  const activeCls = 'px-gutter-md py-gutter-xs rounded-full bg-surface-container-highest text-on-surface font-label text-label-sm transition-colors duration-state-change';
+  const idleCls = 'px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change';
+  const isAct = tab === 'activity';
+  actTab.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  actTab.className = isAct ? activeCls : idleCls;
+  batTab.setAttribute('aria-selected', isAct ? 'false' : 'true');
+  batTab.className = isAct ? idleCls : activeCls;
+  actPanel.hidden = !isAct;
+  batPanel.hidden = isAct;
+}
+
+$('btnRecapFilter').onclick = () => {
+  recapOnly = !recapOnly;
+  const btn = $('btnRecapFilter');
+  btn.setAttribute('aria-pressed', recapOnly ? 'true' : 'false');
+  btn.className = recapOnly
+    ? 'px-gutter-sm py-gutter-xs rounded-sm bg-primary text-on-primary font-label text-label-sm transition-colors duration-state-change'
+    : 'px-gutter-sm py-gutter-xs rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change';
+  if (state && state.job) renderMatrix(state.job);
+};
+
+// ---- Maintenance schedule (localStorage-backed)
+const DEFAULT_MAINT = [
+  {id: 'rails', name: 'X / Y Linear Rails Lubrication', interval_jobs: 25, serviced_at_jobs: 0},
+  {id: 'pei', name: 'Textured PEI Plate Wash', interval_jobs: 10, serviced_at_jobs: 0},
+  {id: 'zscrew', name: 'Z-Axis Lead Screw & Extruder', interval_jobs: 50, serviced_at_jobs: 0},
+];
+function loadMaint() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('a1_maint_v1') || 'null');
+    if (Array.isArray(raw) && raw.length) return raw;
+  } catch {}
+  return DEFAULT_MAINT.map(x => ({...x}));
+}
+function saveMaint(items) {
+  localStorage.setItem('a1_maint_v1', JSON.stringify(items));
+}
+let maintItems = loadMaint();
+
+function markServiced(id) {
+  const totalJobs = state ? state.jobs.length : 0;
+  maintItems = maintItems.map(item => item.id === id ? {...item, serviced_at_jobs: totalJobs} : item);
+  saveMaint(maintItems);
+  renderMaintenance();
+}
+
+// ---- Refresh & Render
 async function refresh() {
   try {
     state = await api('/api/state' + (selectedJob ? '?job=' + encodeURIComponent(selectedJob) : ''));
     render();
-  } catch (e) { $('printerText').textContent = 'server unreachable'; $('printerDot').className = 'dot bad'; }
+  } catch (e) {
+    $('printerText').textContent = 'Server unreachable';
+    $('printerDot').className = 'w-2 h-2 rounded-full bg-error shrink-0';
+    $('printerBadge').className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-error-container text-on-error-container';
+  }
 }
-
-// ---- device status chips (top right). level: '' ok, 'warn', 'bad', 'dim'
-const chip = (text, level = '', title = '') =>
-  `<span class="chip ${level}"${title ? ` title="${title}"` : ''}>${text}</span>`;
-const SPEEDS = {1: 'silent', 2: 'standard', 3: 'sport', 4: 'ludicrous'};
 
 function renderDevices() {
   const d = state.device || {}, p = state.printer;
-  const out = ['<span class="lbl">Phone</span>'];
-  const age = d.at ? state.now - d.at : null;
-  if (age === null) {
-    out.push(chip('no status yet', 'dim', 'The phone has not answered a status request. Its macro may need updating (phone/build_macro.py).'));
+
+  // Printer Telemetry
+  const warnCount = (p.hms ? p.hms.length : 0) + (p.print_error ? 1 : 0);
+  const badge = $('printerWarnBadge'), wIcon = $('printerWarnIcon'), wText = $('printerWarnText');
+  if (!p.connected) {
+    badge.className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-error-container text-on-error-container';
+    wIcon.classList.remove('hidden');
+    wIcon.textContent = 'cloud_off';
+    wText.textContent = 'Offline';
+  } else if (p.print_error) {
+    badge.className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-error-container text-on-error-container';
+    wIcon.classList.remove('hidden');
+    wIcon.textContent = 'error';
+    wText.textContent = `Error ${p.print_error}`;
+  } else if (warnCount > 0) {
+    badge.className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container';
+    wIcon.classList.remove('hidden');
+    wIcon.textContent = 'warning';
+    wText.textContent = `${warnCount} warning${warnCount > 1 ? 's' : ''}`;
   } else {
-    if (age > 180) out.push(chip(`last report ${Math.round(age / 60)} min ago`, 'warn', 'The phone stopped answering status requests'));
-    if (d.camera_in_front !== null && d.camera_in_front !== undefined)
-      out.push(d.camera_in_front ? chip('camera ready') : chip('Open Camera not in front', 'bad', 'Photos will be missed until Open Camera is the app on screen'));
+    badge.className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-high text-primary';
+    wIcon.classList.add('hidden');
+    wText.textContent = 'Healthy';
+  }
+
+  const fmtTemp = (cur, tgt) => {
+    if (cur == null) return {text: '–', cls: 'text-outline'};
+    const lag = tgt && Math.abs(cur - tgt) > 15 && p.gcode_state === 'RUNNING';
+    return {
+      text: `${Math.round(cur)}°${tgt ? ' / ' + Math.round(tgt) + '°' : ''}`,
+      cls: lag ? 'text-warning' : 'text-on-surface',
+    };
+  };
+  const noz = p.connected ? fmtTemp(p.nozzle_temp, p.nozzle_target) : {text: '–', cls: 'text-outline'};
+  $('tNozzle').textContent = noz.text;
+  $('tNozzle').className = `font-mono text-mono-md tabular-nums ${noz.cls}`;
+
+  const bed = p.connected ? fmtTemp(p.bed_temp, p.bed_target) : {text: '–', cls: 'text-outline'};
+  $('tBed').textContent = bed.text;
+  $('tBed').className = `font-mono text-mono-md tabular-nums ${bed.cls}`;
+
+  $('tFan').textContent = (p.connected && p.fan != null) ? `${p.fan}%` : '–';
+  $('tSpeed').textContent = (p.connected && p.speed_level) ? (SPEEDS[p.speed_level] || `Speed ${p.speed_level}`) : '–';
+
+  if (p.connected && p.wifi_signal) {
+    const dbm = parseInt(p.wifi_signal, 10);
+    const wifiCls = dbm <= -80 ? 'text-error' : dbm <= -70 ? 'text-warning' : 'text-primary';
+    $('tWifi').textContent = p.wifi_signal;
+    $('tWifi').className = `font-mono text-mono-md tabular-nums ${wifiCls}`;
+  } else {
+    $('tWifi').textContent = '–';
+    $('tWifi').className = 'font-mono text-mono-md text-outline tabular-nums';
+  }
+
+  // Phone Capture Rig Telemetry
+  const age = d.at ? state.now - d.at : null;
+  const camState = $('phoneCamState');
+  const staleNote = $('phoneStaleNote');
+  if (age === null) {
+    camState.textContent = 'No status yet';
+    camState.className = 'font-label text-label-sm text-outline';
+    camState.title = 'The phone has not answered a status request yet.';
+    staleNote.hidden = true;
+    $('pBattery').textContent = '–';
+    $('pTemp').textContent = '–';
+    $('pStorage').textContent = '–';
+    $('pPhotos').textContent = '–';
+  } else {
+    if (age > 180) {
+      staleNote.hidden = false;
+      staleNote.textContent = `Last phone status report ${Math.round(age / 60)} min ago`;
+    } else {
+      staleNote.hidden = true;
+    }
+
+    if (d.camera_in_front === true) {
+      camState.textContent = 'Camera ready';
+      camState.className = 'font-label text-label-sm text-primary';
+      camState.title = '';
+    } else if (d.camera_in_front === false) {
+      camState.textContent = 'Open Camera not in front';
+      camState.className = 'font-label text-label-sm text-error';
+      camState.title = 'Photos will be missed until Open Camera is the app on screen';
+    } else {
+      camState.textContent = 'Connected';
+      camState.className = 'font-label text-label-sm text-on-surface-variant';
+      camState.title = '';
+    }
+
     if (d.battery != null) {
       const low = !d.charging && d.battery < 20, crit = !d.charging && d.battery < 10;
-      out.push(chip(`battery ${Math.round(d.battery)}%${d.charging ? ' ⚡' : ''}`, crit ? 'bad' : low ? 'warn' : '', d.power_state || ''));
+      const bCls = crit ? 'text-error' : low ? 'text-warning' : d.charging ? 'text-primary' : 'text-on-surface';
+      $('pBattery').className = `font-mono text-mono-md tabular-nums flex items-center gap-gutter-xs ${bCls}`;
+      $('pBattery').title = d.power_state || '';
+      $('pBattery').innerHTML = `<span>${Math.round(d.battery)}%</span>` +
+        (d.charging ? '<span class="material-symbols-outlined text-body-sm" aria-hidden="true">bolt</span>' : '');
+    } else if (d.charging === false) {
+      $('pBattery').className = 'font-mono text-mono-md text-warning';
+      $('pBattery').textContent = 'On battery';
+    } else {
+      $('pBattery').className = 'font-mono text-mono-md text-outline';
+      $('pBattery').textContent = '–';
     }
-    if (d.charging === false && d.battery == null) out.push(chip('on battery', 'warn'));
-    if (d.battery_temp != null)
-      out.push(chip(`battery ${d.battery_temp.toFixed(0)}°C`, d.battery_temp >= 45 ? 'bad' : d.battery_temp >= 40 ? 'warn' : '', 'Battery temperature'));
-    if (d.cpu_temp != null)
-      out.push(chip(`CPU ${d.cpu_temp.toFixed(0)}°C`, d.cpu_temp >= 80 ? 'bad' : d.cpu_temp >= 65 ? 'warn' : '', 'Hottest phone sensor'));
-    if (d.storage_free_gb != null)
-      out.push(chip(`${d.storage_free_gb} GB free`, d.storage_free_gb < 2 ? 'bad' : d.storage_free_gb < 5 ? 'warn' : '',
-                    d.storage_total_gb ? `of ${d.storage_total_gb} GB` : ''));
-    if (d.photos_on_phone != null) out.push(chip(`${d.photos_on_phone} photos`, 'dim', 'Photos in the Open Camera folder'));
-    if (d.uptime_h != null) out.push(chip(`up ${d.uptime_h < 48 ? d.uptime_h + ' h' : Math.round(d.uptime_h / 24) + ' d'}`, 'dim', 'Time since the phone last restarted'));
-  }
-  $('devPhone').innerHTML = out.join('');
 
-  const pr = ['<span class="lbl">Printer</span>'];
-  if (!p.connected) pr.push(chip('offline', 'bad'));
-  else {
-    const t = (cur, tgt, name) => cur == null ? '' :
-      chip(`${name} ${Math.round(cur)}°${tgt ? '/' + Math.round(tgt) + '°' : ''}`, tgt && Math.abs(cur - tgt) > 15 && state.printer.gcode_state === 'RUNNING' ? 'warn' : '');
-    pr.push(t(p.nozzle_temp, p.nozzle_target, 'nozzle'), t(p.bed_temp, p.bed_target, 'bed'));
-    if (p.fan != null) pr.push(chip(`fan ${p.fan}%`, 'dim', 'Part cooling fan'));
-    if (p.speed_level) pr.push(chip(SPEEDS[p.speed_level] || `speed ${p.speed_level}`, 'dim', 'Print speed'));
-    if (p.wifi_signal) {
-      const dbm = parseInt(p.wifi_signal, 10);
-      pr.push(chip(`Wi-Fi ${p.wifi_signal}`, dbm <= -80 ? 'bad' : dbm <= -70 ? 'warn' : 'dim', 'Printer Wi-Fi signal'));
+    const tempParts = [];
+    let tempCls = 'text-on-surface';
+    if (d.battery_temp != null) {
+      tempParts.push(`${d.battery_temp.toFixed(0)}°C`);
+      if (d.battery_temp >= 45) tempCls = 'text-error';
+      else if (d.battery_temp >= 40) tempCls = 'text-warning';
     }
-    if (p.print_error) pr.push(chip(`error ${p.print_error}`, 'bad', 'Printer error code'));
-    if (p.hms && p.hms.length) pr.push(chip(`${p.hms.length} printer warning${p.hms.length > 1 ? 's' : ''}`, 'warn', 'HMS codes: ' + p.hms.join(', ')));
+    if (d.cpu_temp != null) {
+      tempParts.push(`CPU ${d.cpu_temp.toFixed(0)}°C`);
+      if (d.cpu_temp >= 80) tempCls = 'text-error';
+      else if (d.cpu_temp >= 65 && tempCls !== 'text-error') tempCls = 'text-warning';
+    }
+    $('pTemp').textContent = tempParts.length ? tempParts.join(' · ') : '–';
+    $('pTemp').className = `font-mono text-mono-md tabular-nums ${tempParts.length ? tempCls : 'text-outline'}`;
+
+    if (d.storage_free_gb != null) {
+      const sCls = d.storage_free_gb < 2 ? 'text-error' : d.storage_free_gb < 5 ? 'text-warning' : 'text-on-surface';
+      $('pStorage').textContent = `${d.storage_free_gb} GB`;
+      $('pStorage').className = `font-mono text-mono-md tabular-nums ${sCls}`;
+      $('pStorage').title = d.storage_total_gb ? `of ${d.storage_total_gb} GB` : '';
+    } else {
+      $('pStorage').textContent = '–';
+      $('pStorage').className = 'font-mono text-mono-md text-outline';
+    }
+
+    const pParts = [];
+    if (d.photos_on_phone != null) pParts.push(`${d.photos_on_phone} photos`);
+    if (d.uptime_h != null) pParts.push(`up ${d.uptime_h < 48 ? d.uptime_h + 'h' : Math.round(d.uptime_h / 24) + 'd'}`);
+    $('pPhotos').textContent = pParts.length ? pParts.join(' · ') : '–';
+    $('pPhotos').className = `font-mono text-mono-md tabular-nums ${pParts.length ? 'text-on-surface' : 'text-outline'}`;
   }
-  $('devPrinter').innerHTML = pr.join('');
+}
+
+function renderMatrix(j) {
+  const total = j.total_layers || 0;
+  const layerKeys = Object.keys(j.layers).map(Number);
+  const n = Math.max(total, j.current_layer || 0, ...layerKeys, 0);
+  $('matrixCount').textContent = `${j.completed_layers} / ${n}`;
+
+  let cUp = 0, cCap = 0, cWait = 0, cMiss = 0, cPend = 0, cLate = 0;
+  let html = '';
+  for (let i = 1; i <= n; i++) {
+    const l = j.layers[i];
+    const s = l ? l.s : 'new';
+    const isLate = !!(l && l.late);
+    if (s === 'uploaded') cUp++;
+    else if (s === 'captured') cCap++;
+    else if (s === 'requested') cWait++;
+    else if (s === 'missed') cMiss++;
+    else cPend++;
+    if (isLate) cLate++;
+
+    const dim = recapOnly && !isLate ? ' dimmed' : '';
+    const selCls = selectedMatrixLayer === i ? ' selected' : '';
+    html += `<div class="layer-cell ${s}${isLate ? ' late' : ''}${dim}${selCls}" data-layer="${i}" data-state="${s}" data-tries="${l ? l.a : 0}" data-late="${isLate ? 1 : 0}"></div>`;
+  }
+  $('strip').innerHTML = html || '<p class="col-span-full text-body-sm text-outline">No layers tracked yet.</p>';
+
+  $('legUploaded').textContent = `On server (${cUp})`;
+  $('legCaptured').textContent = `On phone (${cCap})`;
+  $('legWaitingWrap').hidden = cWait === 0;
+  $('legWaiting').textContent = `Waiting (${cWait})`;
+  $('legMissed').textContent = `Missed (${cMiss})`;
+  $('legPending').textContent = `Pending (${cPend})`;
+  $('legLate').textContent = `Re-captured (${cLate})`;
+}
+
+function renderMaintenance() {
+  if (!state) return;
+  const p = state.printer, j = state.job;
+  const issues = [];
+
+  if (p.print_error) {
+    issues.push({
+      id: `err_${p.print_error}`,
+      code: `PRINT_ERROR_${p.print_error}`,
+      title: `Printer reported error code ${p.print_error}`,
+      desc: 'Check the Bambu Lab A1 touchscreen for recovery instructions before resuming.',
+      severity: 'error',
+    });
+  }
+  if (p.hms && p.hms.length) {
+    for (const code of p.hms) {
+      if (dismissedHms.has(code)) continue;
+      issues.push({
+        id: code,
+        code: `HMS_${code}`,
+        title: `Active HMS warning (${code})`,
+        desc: 'Reported directly by the printer Health Management System over LAN MQTT.',
+        severity: 'warning',
+      });
+    }
+  }
+  if (j && j.camera_alert && j.status === 'printing') {
+    issues.push({
+      id: 'cam_alert',
+      code: 'PHONE_CAMERA_STALL',
+      title: `Phone not capturing photos since layer ${j.camera_alert.since_layer}`,
+      desc: `Missed ${j.miss_streak} layers in a row. Bring Open Camera to the front on the phone and keep the screen awake.`,
+      severity: 'warning',
+      layer: j.camera_alert.since_layer,
+      meta: {since_layer: j.camera_alert.since_layer, miss_streak: j.miss_streak},
+    });
+  }
+  if (j && j.failure && j.failure.alert) {
+    const fa = j.failure.alert;
+    issues.push({
+      id: 'failure_alert',
+      code: 'FAILURE_DETECTOR',
+      title: `Suspected print failure around layer ${fa.layer ?? '?'}`,
+      desc: `Lasting change detected on ${Math.round(fa.score * 100)}% of the bed area.`,
+      severity: 'error',
+      layer: fa.layer,
+      file: fa.file,
+      meta: fa,
+    });
+  }
+  currentIssues = issues;
+
+  const count = issues.length;
+  $('maintBadge').hidden = count === 0;
+  $('maintBadge').textContent = String(count);
+
+  $('maintActiveCount').textContent = String(count);
+  $('maintActiveCount').className = `font-headline text-headline-lg tabular-nums ${count > 0 ? 'text-warning' : 'text-primary'}`;
+  $('maintActiveIcon').textContent = count > 0 ? 'warning' : 'check_circle';
+  $('maintActiveIcon').className = `material-symbols-outlined text-body-md ${count > 0 ? 'text-warning' : 'text-primary'}`;
+  $('maintActiveSub').textContent = count === 1 ? 'active warning' : 'active warnings';
+
+  $('maintIssuesPill').innerHTML = `<span class="font-label text-label-sm tabular-nums">${count} active</span>`;
+  $('maintIssuesPill').className = count > 0
+    ? 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container'
+    : 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-high text-primary';
+
+  $('maintJobCount').textContent = String(state.jobs.length);
+
+  if (p.last_report) {
+    const ago = Math.max(0, Math.round(state.now - p.last_report));
+    $('maintLastSync').textContent = `Last MQTT sync · ${ago}s ago`;
+  } else {
+    $('maintLastSync').textContent = p.connected ? 'Connected · awaiting report' : 'Printer offline';
+  }
+
+  if (count === 0) {
+    $('maintIssuesList').innerHTML = `
+      <div class="bg-surface-container rounded-md p-gutter-md flex items-center gap-gutter-sm text-primary">
+        <span class="material-symbols-outlined text-body-md" aria-hidden="true">verified</span>
+        <span class="text-body-md text-on-surface">No active machine warnings. All monitored systems are operating normally.</span>
+      </div>`;
+  } else {
+    $('maintIssuesList').innerHTML = issues.map((item, idx) => `
+      <article onclick="openIssueInspector(${idx})" role="button" tabindex="0" class="bg-surface-container hover:bg-surface-container-high border border-transparent hover:border-outline-variant/60 cursor-pointer rounded-md p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-state-change">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <span class="px-gutter-sm py-gutter-xs rounded-xs ${item.severity === 'error' ? 'bg-error-container text-on-error-container' : 'bg-warning-container text-on-warning-container'} font-mono text-mono-sm">${escapeHtml(item.code)}</span>
+          <div class="flex items-center gap-3">
+            <span class="font-label text-label-sm text-primary inline-flex items-center gap-1">
+              <span>Inspect details &amp; ±5 photos</span>
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">open_in_new</span>
+            </span>
+            ${item.id !== 'cam_alert' && item.id !== 'failure_alert' && !item.id.startsWith('err_')
+              ? `<button type="button" onclick="event.stopPropagation(); ackHms('${escapeHtml(item.id)}')" class="font-label text-label-sm text-on-surface-variant hover:text-on-surface hover:underline">Acknowledge</button>`
+              : ''}
+          </div>
+        </div>
+        <h3 class="font-title text-title-md text-on-surface">${escapeHtml(item.title)}</h3>
+        <p class="text-body-sm text-on-surface-variant">${escapeHtml(item.desc)}</p>
+      </article>`).join('');
+  }
+
+  // Recent warning/error events
+  const warnEvents = state.events.filter(e => e.level === 'warn' || e.level === 'error').slice(-8).reverse();
+  if (!warnEvents.length) {
+    $('maintHistoryList').innerHTML = '<div class="bg-surface-container rounded-md px-gutter-md py-gutter-sm text-body-sm text-outline">No warnings recorded in the current session.</div>';
+  } else {
+    $('maintHistoryList').innerHTML = warnEvents.map(e => `
+      <div class="bg-surface-container rounded-md px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span class="material-symbols-outlined ${e.level === 'error' ? 'text-error' : 'text-warning'} text-body-md shrink-0" aria-hidden="true">${e.level === 'error' ? 'error' : 'warning'}</span>
+          <span class="text-body-sm text-on-surface break-words">${escapeHtml(e.msg)}</span>
+        </div>
+        <span class="font-mono text-mono-sm text-outline tabular-nums shrink-0">${fmtTime(e.t)}</span>
+      </div>`).join('');
+  }
+
+  // Maintenance Schedule
+  const totalJobs = state.jobs.length;
+  let dueCount = 0;
+  $('maintSchedule').innerHTML = maintItems.map(item => {
+    const used = Math.max(0, totalJobs - (item.serviced_at_jobs || 0));
+    const ratio = Math.min(100, Math.round((used / item.interval_jobs) * 100));
+    const remaining = Math.max(0, item.interval_jobs - used);
+    const dueSoon = ratio >= 80;
+    if (dueSoon) dueCount++;
+    const statusPill = remaining === 0
+      ? '<span class="px-gutter-sm py-gutter-xs rounded-full bg-error-container text-on-error-container font-label text-label-sm">Due now</span>'
+      : dueSoon
+        ? `<span class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums">Due in ${remaining}</span>`
+        : '<span class="font-label text-label-sm text-primary">OK</span>';
+    return `
+      <div class="bg-surface-container rounded-md p-gutter-sm flex flex-col gap-gutter-xs">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span class="font-label text-label-lg text-on-surface">${escapeHtml(item.name)}</span>
+          ${statusPill}
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+          <div class="h-full ${dueSoon ? 'bg-warning' : 'bg-primary'} rounded-full" style="width: ${ratio}%"></div>
+        </div>
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+          <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums">${used} / ${item.interval_jobs} prints</span>
+          <button type="button" onclick="markServiced('${item.id}')" class="font-label text-label-sm ${dueSoon ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'} hover:underline">
+            Mark serviced
+          </button>
+        </div>
+      </div>`;
+  }).join('');
+  $('maintDueCount').textContent = String(dueCount);
+  $('maintDueSub').textContent = dueCount === 1 ? 'task approaching' : 'tasks approaching';
+}
+
+function ackHms(code) {
+  dismissedHms.add(code);
+  renderMaintenance();
 }
 
 function render() {
   const p = state.printer, j = state.job;
-  $('printerDot').className = 'dot ' + (p.connected ? 'ok' : 'bad');
-  $('printerText').textContent = p.connected ? `printer ${(p.gcode_state || '').toLowerCase()}` : 'printer offline';
+
+  // Header status badges
+  $('printerDot').className = 'w-2 h-2 rounded-full shrink-0 ' + (p.connected ? 'bg-primary' : 'bg-error');
+  $('printerBadge').className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full ' +
+    (p.connected ? 'bg-surface-container-high text-primary' : 'bg-error-container text-on-error-container');
+  $('printerText').textContent = p.connected ? `Printer ${(p.gcode_state || 'idle').toLowerCase()}` : 'Printer offline';
+
   const ph = state.phone;
-  $('phoneDot').className = 'dot ' + (ph.ok === null ? '' : ph.ok ? 'ok' : 'bad');
-  $('phoneText').textContent = ph.ok === null ? 'phone: no contact yet' : ph.ok ? `phone ok ${state.ack_mode_active ? '· acks on' : ''}` : 'phone: ' + (ph.last_error || 'error');
+  $('phoneDot').className = 'w-2 h-2 rounded-full shrink-0 ' + (ph.ok === null ? 'bg-outline' : ph.ok ? 'bg-primary' : 'bg-error');
+  $('phoneBadge').className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full ' +
+    (ph.ok === false ? 'bg-error-container text-on-error-container' : 'bg-surface-container-high text-on-surface-variant');
+  $('phoneText').textContent = ph.ok === null
+    ? 'Phone: no contact yet'
+    : ph.ok
+      ? `Phone ok${state.ack_mode_active ? ' · acks on' : ''}`
+      : 'Phone: ' + (ph.last_error || 'error');
 
   renderDevices();
+  renderMaintenance();
 
+  // Job selector
   const sel = $('jobSelect');
-  const opts = state.jobs.map(x => `<option value="${x.id}">${x.name} · ${new Date(x.started_at * 1000).toLocaleDateString()} · ${x.status}</option>`).join('');
-  if (sel.dataset.opts !== opts) { sel.innerHTML = opts || '<option>No prints yet</option>'; sel.dataset.opts = opts; }
+  const opts = state.jobs.map(x => `<option value="${x.id}">${escapeHtml(x.name)} · ${new Date(x.started_at * 1000).toLocaleDateString()} · ${x.status}</option>`).join('');
+  if (sel.dataset.opts !== opts) {
+    sel.innerHTML = opts || '<option>No prints yet</option>';
+    sel.dataset.opts = opts;
+  }
   if (j) sel.value = j.id;
 
   if (!editing) fillForms();
-  if (!j) { $('title').textContent = 'Waiting for a print'; return; }
-  $('title').textContent = j.name;
 
+  // Activity log (DevTools-style: 1 row per operation, always render even without job)
+  const parseActivity = e => {
+    const msg = String(e.msg || '');
+    const lvl = e.level || 'info';
+    const jk = e.job || '';
+    let m;
+    if ((m = msg.match(/^Layer (\d+) -> phone( \(retry\))?: (.*)$/i))) {
+      const [, n, retry, info] = m;
+      if (lvl !== 'info') return {key: `${jk}:L${n}`, tag: `L${n}`, badge: 'FAIL', tone: 'err', detail: info || 'request failed'};
+      return {key: `${jk}:L${n}`, tag: `L${n}`, badge: retry ? 'RETRY' : 'REQ', tone: 'warn', detail: retry ? 'retrying...' : 'requesting...'};
+    }
+    if ((m = msg.match(/^Layer (\d+) captured(?:\s*\(([^)]+)\))?$/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'CAPT', tone: 'ok', detail: m[2] || 'captured'};
+    }
+    if ((m = msg.match(/^No photo for layer (\d+) after (\d+s); capturing again$/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'RETRY', tone: 'warn', detail: `timeout (${m[2]}), retrying...`};
+    }
+    if ((m = msg.match(/^Layer (\d+): phone saved no new photo/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'FAIL', tone: 'err', detail: 'no new photo'};
+    }
+    if ((m = msg.match(/^Layer (\d+) missed after (\d+) attempts?$/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'MISS', tone: 'err', detail: `missed (${m[2]} tries)`};
+    }
+    if ((m = msg.match(/^Photos are arriving again \(layer (\d+)\)$/i))) {
+      return {key: null, tag: `L${m[1]}`, badge: 'OK', tone: 'ok', detail: 'photos resumed'};
+    }
+    if ((m = msg.match(/^Tracking from layer (\d+)$/i))) {
+      return {key: null, tag: `L${m[1]}`, badge: 'SYNC', tone: 'muted', detail: 'tracking'};
+    }
+    if ((m = msg.match(/^Asked phone for batch (\d+) \(([^,]+),\s*([^)]+)\)$/i))) {
+      const [, id, qty, reason] = m;
+      const r = reason.trim().toLowerCase();
+      const rShort = r === 'batch size' ? 'BS' : r === 'final' ? 'FIN' : r === 'manual' ? 'MAN' : r.slice(0, 4).toUpperCase();
+      return {key: `${jk}:B${id}`, tag: `B${id}`, badge: 'REQ', tone: 'warn', detail: `requesting ${qty.trim()} (${rShort})...`};
+    }
+    if ((m = msg.match(/^Received (\d+) photos(?: \(batch (\d+)\))?$/i))) {
+      const [, qty, id] = m;
+      return {key: id ? `${jk}:B${id}` : null, tag: id ? `B${id}` : 'UPL', badge: 'RCVD', tone: 'ok', detail: `${qty} photos`};
+    }
+    if ((m = msg.match(/^Batch (\d+) request failed: (.*)$/i))) {
+      return {key: `${jk}:B${m[1]}`, tag: `B${m[1]}`, badge: 'FAIL', tone: 'err', detail: m[2] || 'request failed'};
+    }
+    if ((m = msg.match(/^Batch (\d+) timed out$/i))) {
+      return {key: `${jk}:B${m[1]}`, tag: `B${m[1]}`, badge: 'FAIL', tone: 'err', detail: 'timed out'};
+    }
+    if ((m = msg.match(/^Asked the phone to delete (\d+) photos \(([^)]+)\)$/i))) {
+      return {key: `${jk}:DEL`, startNew: true, tag: 'DEL', badge: 'REQ', tone: 'warn', detail: `deleting ${m[1]}...`};
+    }
+    if ((m = msg.match(/^Phone deleted (\d+) photos(?:,\s*(\d+) could not be deleted)?$/i))) {
+      const [, del, left] = m;
+      return {key: `${jk}:DEL`, tag: 'DEL', badge: left ? 'WARN' : 'DONE', tone: left ? 'warn' : 'ok', detail: left ? `${del} deleted, ${left} left` : `${del} deleted`};
+    }
+    if ((m = msg.match(/^Phone cleanup failed: (.*)$/i))) {
+      return {key: `${jk}:DEL`, tag: 'DEL', badge: 'FAIL', tone: 'err', detail: m[1] || 'cleanup failed'};
+    }
+    if (/^All photos are in; rendering the video$/i.test(msg)) {
+      return {key: `${jk}:VID`, tag: 'VID', badge: 'RUN', tone: 'warn', detail: 'rendering...'};
+    }
+    if ((m = msg.match(/^New print: (.*)$/i))) {
+      return {key: null, tag: 'JOB', badge: 'START', tone: 'ok', detail: m[1]};
+    }
+    if ((m = msg.match(/^Resumed print after interruption at layer (\d+): (.*)$/i))) {
+      return {key: null, tag: `L${m[1]}`, badge: 'RESUM', tone: 'warn', detail: m[2]};
+    }
+    if ((m = msg.match(/^Print (\w+): (.*)$/i))) {
+      const [, st, name] = m;
+      const s = st.toLowerCase();
+      const tone = s === 'finished' ? 'ok' : (s === 'failed' || s === 'cancelled') ? 'err' : 'muted';
+      const badge = s === 'finished' ? 'DONE' : s === 'failed' ? 'FAIL' : s === 'cancelled' ? 'STOP' : st.slice(0, 4).toUpperCase();
+      return {key: null, tag: 'JOB', badge, tone, detail: name};
+    }
+    if ((m = msg.match(/^Print may have failed \(photo ([^,]+),\s*change ([^)]+)\)$/i))) {
+      return {key: null, tag: 'MON', badge: 'FAIL', tone: 'err', detail: `${m[1]} (${m[2]})`};
+    }
+    if (/^Printer paused because of the failure alert$/i.test(msg)) {
+      return {key: null, tag: 'MON', badge: 'PAUSE', tone: 'warn', detail: 'printer paused'};
+    }
+    const compact = msg.replace(/\blayer\s+(\d+)\b/gi, 'L$1');
+    const tone = lvl === 'error' ? 'err' : lvl === 'warn' ? 'warn' : 'muted';
+    const badge = lvl === 'error' ? 'ERR' : lvl === 'warn' ? 'WARN' : 'INFO';
+    return {key: null, tag: '', badge, tone, detail: compact};
+  };
+  const actRows = [];
+  const actByKey = new Map();
+  for (const e of state.events || []) {
+    const p = parseActivity(e);
+    if (p.key && !p.startNew && actByKey.has(p.key)) {
+      const prev = actByKey.get(p.key);
+      const idx = actRows.indexOf(prev);
+      const updated = {...p, t: e.t, raw: prev.raw + '\n' + (e.msg || '')};
+      if (idx >= 0) actRows.splice(idx, 1);
+      actRows.push(updated);
+      actByKey.set(p.key, updated);
+    } else {
+      const row = {...p, t: e.t, raw: e.msg || ''};
+      actRows.push(row);
+      if (p.key) actByKey.set(p.key, row);
+    }
+  }
+  const badgeToneCls = {
+    ok: 'bg-primary text-on-primary',
+    warn: 'bg-warning text-on-warning',
+    err: 'bg-error-container text-on-error-container',
+    muted: 'bg-surface-container-highest text-on-surface-variant',
+  };
+  const detailToneCls = {
+    ok: 'text-on-surface',
+    warn: 'text-warning',
+    err: 'text-error',
+    muted: 'text-on-surface-variant',
+  };
+  $('log').innerHTML = actRows.slice().reverse().map(r => {
+    const tagHtml = r.tag
+      ? `<span class="inline-block px-1.5 py-[2px] rounded-[2px] border border-outline-variant bg-surface-container-high text-on-surface-variant font-bold text-[10px] leading-none tracking-wider shrink-0">${escapeHtml(r.tag)}</span>`
+      : '';
+    const badgeHtml = `<span class="inline-block px-1.5 py-[2px] rounded-[2px] font-bold text-[10px] leading-none tracking-wider shrink-0 ${badgeToneCls[r.tone] || badgeToneCls.muted}">${escapeHtml(r.badge)}</span>`;
+    return `<div title="${escapeHtml(r.raw)}" class="flex items-center gap-gutter-sm py-gutter-xs border-b border-outline-variant/40 last:border-b-0 min-w-0">
+      <span class="text-outline tabular-nums shrink-0">${fmtTime(r.t)}</span>
+      ${tagHtml}
+      ${badgeHtml}
+      <span class="${detailToneCls[r.tone] || detailToneCls.muted} truncate min-w-0">${escapeHtml(r.detail)}</span>
+    </div>`;
+  }).join('') || '<p class="text-body-sm text-outline">No activity yet.</p>';
+
+  if (!j) {
+    document.title = 'A1 Print Studio — Waiting for a print';
+    $('sLayers').textContent = '–';
+    $('sLayersTotal').textContent = '';
+    $('sLayersSub').textContent = 'Waiting for a print';
+    $('bLayers').style.width = '0%';
+    $('sCaptured').textContent = '–';
+    $('sCapturedTotal').textContent = '';
+    $('sCapturedSub').textContent = '–';
+    $('bCaptured').style.width = '0%';
+    $('sUploaded').textContent = '–';
+    $('sUploadedTotal').textContent = '';
+    $('sUploadedSub').textContent = '–';
+    $('bUploaded').style.width = '0%';
+    $('sMissed').textContent = '–';
+    $('sMissedSub').textContent = '–';
+    $('batchesTabLabel').textContent = 'Batches (0)';
+    $('batches').innerHTML = '<tr><td colspan="5" class="py-gutter-sm text-outline">No batches yet</td></tr>';
+    $('btnAll').disabled = true;
+    $('btnFinal').disabled = true;
+    $('btnCleanup').disabled = true;
+    $('btnRerender').disabled = true;
+    $('btnCapture').disabled = true;
+    $('btnFlush').disabled = true;
+    $('dlNote').textContent = 'Waiting for a print.';
+    return;
+  }
+
+  document.title = `${j.name} — Bambu Lab A1 Studio`;
+
+  // KPIs
   const total = j.total_layers || 0;
-  $('sLayers').innerHTML = `${j.completed_layers}<small>${total ? ' / ' + total : ''}</small>`;
-  $('sLayersSub').textContent = j.status === 'printing' && p.remaining_min != null ? `${p.percent ?? '?'}% · ${p.remaining_min} min left` : j.status;
+  $('sLayers').textContent = j.completed_layers;
+  $('sLayersTotal').textContent = total ? `/ ${total}` : '';
+  $('sLayersSub').textContent = j.status === 'printing' && p.remaining_min != null
+    ? `${p.percent ?? '?'}% · ${p.remaining_min} min left`
+    : j.status;
   $('bLayers').style.width = pct(j.completed_layers, total) + '%';
 
-  $('sCaptured').innerHTML = `${j.captured_layers}<small> / ${j.completed_layers}</small>`;
-  $('sCapturedSub').textContent = j.waiting_layers ? `${j.waiting_layers} waiting for phone` : (j.acks ? 'confirmed by phone' : 'sent to phone (no acks yet)');
+  $('sCaptured').textContent = j.captured_layers;
+  $('sCapturedTotal').textContent = `/ ${j.completed_layers}`;
+  $('sCapturedSub').textContent = j.waiting_layers
+    ? `${j.waiting_layers} waiting for phone`
+    : (j.acks ? 'Confirmed by phone' : 'Sent to phone (no acks yet)');
   $('bCaptured').style.width = pct(j.captured_layers, j.completed_layers) + '%';
 
-  $('sUploaded').innerHTML = `${j.photos_uploaded}<small> / ${j.photos_captured}</small>`;
+  $('sUploaded').textContent = j.photos_uploaded;
+  $('sUploadedTotal').textContent = `/ ${j.photos_captured}`;
   const inflight = j.batches.find(b => b.status === 'requested');
-  $('sUploadedSub').textContent = inflight ? `batch ${inflight.id} on its way` : `${j.pending_upload} waiting on phone · batch of ${state.settings.batch_size}`;
+  $('sUploadedSub').textContent = inflight
+    ? `Batch ${inflight.id} on its way`
+    : `${j.pending_upload} waiting · batch ${state.settings.batch_size}`;
   $('bUploaded').style.width = pct(j.photos_uploaded, j.photos_captured) + '%';
 
   $('sMissed').textContent = j.missed_layers;
+  $('missedIcon').textContent = j.missed_layers > 0 ? 'warning' : 'check_circle';
+  $('missedIcon').className = `material-symbols-outlined text-body-md ${j.missed_layers > 0 ? 'text-secondary' : 'text-primary'}`;
   const late = Object.values(j.layers).filter(l => l.late).length;
   $('sMissedSub').textContent = `${late} re-captured on demand`;
 
-  // layer strip
-  const n = Math.max(total, j.current_layer || 0, ...Object.keys(j.layers).map(Number));
-  let html = '';
-  for (let i = 1; i <= n; i++) {
-    const l = j.layers[i];
-    const cls = l ? l.s : 'new';
-    html += `<i class="${cls}${l && l.late ? ' late' : ''}" title="Layer ${i}: ${l ? l.s + (l.a > 1 ? ', ' + l.a + ' tries' : '') : 'not printed'}"></i>`;
-  }
-  $('strip').innerHTML = html;
+  // Layer matrix
+  renderMatrix(j);
 
-  // preview
+  // Latest photo preview
+  $('latestPhotoMeta').textContent = j.image_count ? `${j.image_count} synced` : '';
   if (j.image_count && lastPreview !== j.id + ':' + j.image_count) {
     lastPreview = j.id + ':' + j.image_count;
-    $('previewWrap').innerHTML = `<img class="preview" alt="Latest photo" src="/api/jobs/${j.id}/latest.jpg?n=${j.image_count}">`;
+    $('previewWrap').innerHTML = `<img alt="Latest phone photo" src="/api/jobs/${j.id}/latest.jpg?n=${j.image_count}" class="w-full aspect-[4/3] object-contain bg-surface-container-lowest block">`;
   } else if (!j.image_count) {
     lastPreview = null;
-    $('previewWrap').innerHTML = '<div class="preview-empty">No photos on the server yet</div>';
+    $('previewWrap').innerHTML = `
+      <div class="w-full aspect-[4/3] flex flex-col items-center justify-center gap-gutter-xs text-on-surface-variant">
+        <span class="material-symbols-outlined text-headline-lg text-outline" aria-hidden="true">photo_library</span>
+        <span class="text-body-sm">No photos on the server yet</span>
+      </div>`;
   }
 
-  // downloads
+  // Downloads & render status
   const done = ended(j.status);
   const r = j.render || {};
   $('btnAll').disabled = !done || !j.image_count;
@@ -383,94 +1589,239 @@ function render() {
   $('btnRerender').disabled = !j.image_count || r.status === 'running';
   $('renderBarWrap').hidden = r.status !== 'running';
   $('renderBar').style.width = ((r.progress || 0) * 100) + '%';
+
   let note = '';
-  if (!done) note = 'Available when the print finishes or is cancelled.';
+  if (!done) note = `${j.image_count} frames synced · downloads unlock when print ends.`;
   else if (r.status === 'running') note = `Rendering: ${r.message || ''} (${Math.round((r.progress || 0) * 100)}%)`;
   else if (r.status === 'error') note = 'Render failed: ' + (r.message || '');
   else if (!j.final_upload_done && j.pending_upload) note = `Still collecting ${j.pending_upload} photos from the phone…`;
-  else note = `${j.image_count} photos on the server.`;
+  else note = `${j.image_count} photos synced on server.`;
   $('dlNote').textContent = note;
-  if (waitingForFinal && r.status === 'done') { waitingForFinal = false; location.href = `/api/jobs/${j.id}/download/final`; }
+
+  if (waitingForFinal && r.status === 'done') {
+    waitingForFinal = false;
+    location.href = `/api/jobs/${j.id}/download/final`;
+  }
   if (waitingForFinal && r.status === 'error') waitingForFinal = false;
 
+  // Alerts
   const fa = j.failure && j.failure.alert;
   $('alert').hidden = !fa;
   if (fa) {
-    $('alertText').textContent = ` Lasting change on the bed around layer ${fa.layer ?? '?'} (${Math.round(fa.score * 100)}% of the bed area). ${fa.action === 'pause' ? 'The printer was paused.' : 'Check the printer.'}`;
+    $('alertText').textContent = `Lasting change on the bed around layer ${fa.layer ?? '?'} (${Math.round(fa.score * 100)}% of the bed area). ${fa.action === 'pause' ? 'The printer was paused.' : 'Check the printer.'}`;
     const src = `/api/jobs/${j.id}/latest.jpg?w=400&n=${j.image_count}`;
     if ($('alertImg').getAttribute('src') !== src) $('alertImg').src = src;
   }
   const ca = j.camera_alert;
   $('camAlert').hidden = !ca || j.status !== 'printing';
-  if (ca) $('camAlertText').textContent = ` No photo since layer ${ca.since_layer} (${j.miss_streak} layers). Bring Open Camera to the front on the phone and keep the screen on; this clears with the next photo.`;
+  if (ca) {
+    $('camAlertText').textContent = `No photo since layer ${ca.since_layer} (${j.miss_streak} layers). Bring Open Camera to the front on the phone and keep the screen on; this clears with the next photo.`;
+  }
+
+  // Cleanup & manual action buttons
   const pc = j.phone_cleanup;
   $('btnCleanup').disabled = !done || !j.image_count;
-  $('cleanNote').textContent = !pc ? '' : pc.status === 'done' ? `Phone: ${pc.deleted} photos deleted.`
-    : pc.status === 'failed' ? `Phone cleanup failed: ${pc.error || ''}` : `Phone: deleting ${pc.requested} photos…`;
+  $('cleanNote').textContent = !pc ? (!done ? 'Available when the print finishes or is cancelled.' : '')
+    : pc.status === 'done' ? `Phone: ${pc.deleted} photos deleted.`
+    : pc.status === 'failed' ? `Phone cleanup failed: ${pc.error || ''}`
+    : `Phone: deleting ${pc.requested} photos…`;
+
   $('btnCapture').disabled = done;
   $('btnFlush').disabled = !!inflight;
 
-  $('log').innerHTML = state.events.slice().reverse().map(e => `<div class="${e.level}"><time>${fmtTime(e.t)}</time>${escapeHtml(e.msg)}</div>`).join('');
-  $('batches').innerHTML = j.batches.slice().reverse().map(b => `<tr><td>${b.id}</td><td>${b.reason}</td><td>${b.status === 'received' ? b.received : (b.files.length || 'all new')}</td><td>${b.status}${b.error ? ' – ' + escapeHtml(b.error) : ''}</td><td>${fmtTime(b.requested_at)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">No batches yet</td></tr>';
+  // Batches table
+  $('batchesTabLabel').textContent = `Batches (${j.batches.length})`;
+  const triggerBadge = reason => {
+    const r = String(reason || '').toLowerCase();
+    const label = r === 'batch size' ? 'BS' : r === 'final' ? 'FIN' : r === 'manual' ? 'MAN' : (r.slice(0, 4).toUpperCase() || '?');
+    return `<span title="${escapeHtml(reason || '')}" class="inline-block px-1.5 py-[2px] rounded-[2px] border border-outline-variant bg-surface-container-high text-on-surface-variant font-bold text-[10px] leading-none tracking-wider">${escapeHtml(label)}</span>`;
+  };
+  const statusBadge = (status, error) => {
+    const s = String(status || '').toLowerCase();
+    const [label, cls] = s === 'received'
+      ? ['RCVD', 'bg-primary text-on-primary']
+      : s === 'failed'
+        ? ['FAIL', 'bg-error-container text-on-error-container']
+        : ['REQ', 'bg-warning text-on-warning'];
+    const tip = error ? `${status} – ${error}` : (status || '');
+    return `<span title="${escapeHtml(tip)}" class="inline-block px-1.5 py-[2px] rounded-[2px] font-bold text-[10px] leading-none tracking-wider ${cls}">${label}</span>`;
+  };
+  $('batches').innerHTML = j.batches.slice().reverse().map(b => {
+    return `<tr class="border-b border-outline-variant/40 last:border-b-0">
+      <td class="py-gutter-sm pr-gutter-sm text-on-surface tabular-nums">${b.id}</td>
+      <td class="py-gutter-sm pr-gutter-sm">${triggerBadge(b.reason)}</td>
+      <td class="py-gutter-sm pr-gutter-sm text-on-surface tabular-nums">${b.status === 'received' ? b.received : (b.files.length || 'all new')}</td>
+      <td class="py-gutter-sm pr-gutter-sm">${statusBadge(b.status, b.error)}${b.error ? `<span class="ml-1.5 text-error text-[11px]">${escapeHtml(b.error)}</span>` : ''}</td>
+      <td class="py-gutter-sm text-on-surface-variant tabular-nums">${fmtTime(b.requested_at)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="py-gutter-sm text-outline">No batches yet</td></tr>';
 }
 
-function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+// ---- Settings Forms
+const NUM_SELECTS = new Set(['auto_render', 'delete_after_render', 'failure_detection']);
 
 function fillForms() {
-  for (const form of [$('settingsForm'), $('renderForm')])
-    for (const el of form.elements) if (el.name && el !== document.activeElement) el.value = state.settings[el.name];
+  for (const form of [$('settingsForm'), $('renderForm')]) {
+    for (const el of form.elements) {
+      if (el.name && el !== document.activeElement && state.settings[el.name] !== undefined) {
+        el.value = state.settings[el.name];
+      }
+    }
+  }
+}
+
+async function saveSingleSetting(el) {
+  if (!el.name) return;
+  const val = (el.type === 'number' || NUM_SELECTS.has(el.name)) ? Number(el.value) : el.value;
+  try {
+    await api('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({[el.name]: val}),
+    });
+    $('setNote').textContent = 'Saved.';
+    $('setNote').className = 'text-body-sm text-primary';
+  } catch (err) {
+    $('setNote').textContent = err.message;
+    $('setNote').className = 'text-body-sm text-error';
+  }
+  setTimeout(() => $('setNote').textContent = '', 2500);
 }
 
 for (const form of [$('settingsForm'), $('renderForm')]) {
   form.addEventListener('focusin', () => editing = true);
   form.addEventListener('focusout', () => editing = false);
-  form.addEventListener('change', async e => {
-    const el = e.target;
-    try {
-      await api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({[el.name]: (el.type === 'number' || ['auto_render', 'delete_after_render', 'failure_detection'].includes(el.name)) ? Number(el.value) : el.value})});
-      $('setNote').textContent = 'Saved.';
-    } catch (err) { $('setNote').textContent = err.message; }
-    setTimeout(() => $('setNote').textContent = '', 2500);
-  });
+  form.addEventListener('change', e => saveSingleSetting(e.target));
 }
 
+$('btnSaveConfig').onclick = async () => {
+  const payload = {};
+  for (const el of $('settingsForm').elements) {
+    if (!el.name) continue;
+    payload[el.name] = (el.type === 'number' || NUM_SELECTS.has(el.name)) ? Number(el.value) : el.value;
+  }
+  try {
+    await api('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    $('setNote').textContent = 'Configuration saved.';
+    $('setNote').className = 'text-body-sm text-primary';
+    refresh();
+  } catch (err) {
+    $('setNote').textContent = err.message;
+    $('setNote').className = 'text-body-sm text-error';
+  }
+  setTimeout(() => $('setNote').textContent = '', 3000);
+};
+
+// ---- Actions
 $('jobSelect').onchange = e => { selectedJob = e.target.value; lastPreview = null; refresh(); };
-$('btnAll').onclick = () => { location.href = `/api/jobs/${state.job.id}/download/all`; };
+$('btnAll').onclick = () => { if (state && state.job) location.href = `/api/jobs/${state.job.id}/download/all`; };
+
 async function renderAndDownload(force) {
+  if (!state || !state.job) return;
   const j = state.job;
   try {
     const r = await api(`/api/jobs/${j.id}/render${force ? '?force=1' : ''}`, {method: 'POST'});
     if (r.status === 'done' && !force) location.href = `/api/jobs/${j.id}/download/final`;
     else waitingForFinal = true;
-  } catch (e) { $('dlNote').textContent = e.message; }
+  } catch (e) {
+    $('dlNote').textContent = e.message;
+  }
   refresh();
 }
 $('btnFinal').onclick = () => renderAndDownload(false);
 $('btnRerender').onclick = () => renderAndDownload(true);
-$('btnDismiss').onclick = () => act(() => api(`/api/jobs/${state.job.id}/failure/dismiss`, {method: 'POST'}), 'Alert dismissed.');
-$('btnCleanup').onclick = () => { if (confirm("Delete this print's photos from the phone? Only photos already on the server are deleted.")) act(() => api(`/api/jobs/${state.job.id}/phone-cleanup`, {method: 'POST'}), 'Asked the phone to delete the photos.'); };
-$('btnCapture').onclick = async () => act(() => api('/api/capture', {method: 'POST'}), 'Capture sent.');
-$('btnFlush').onclick = async () => act(() => api(`/api/jobs/${state.job.id}/flush`, {method: 'POST'}), 'Asked the phone to upload.');
+
 async function act(fn, ok) {
-  try { await fn(); $('actNote').textContent = ok; } catch (e) { $('actNote').textContent = e.message; }
-  setTimeout(() => $('actNote').textContent = '', 4000); refresh();
+  try {
+    await fn();
+    $('actNote').textContent = ok;
+    $('actNote').className = 'text-body-sm text-primary min-h-[16px] empty:hidden';
+  } catch (e) {
+    $('actNote').textContent = e.message;
+    $('actNote').className = 'text-body-sm text-error min-h-[16px] empty:hidden';
+  }
+  setTimeout(() => $('actNote').textContent = '', 4000);
+  refresh();
 }
 
+$('btnDismiss').onclick = e => {
+  e.stopPropagation();
+  act(() => api(`/api/jobs/${state.job.id}/failure/dismiss`, {method: 'POST'}), 'Alert dismissed.');
+};
+$('alert').onclick = () => {
+  const idx = currentIssues.findIndex(x => x.id === 'failure_alert');
+  if (idx >= 0) openIssueInspector(idx);
+};
+$('btnCleanup').onclick = () => {
+  if (!state || !state.job) return;
+  if (confirm("Delete this print's photos from the phone? Only photos already on the server are deleted.")) {
+    act(() => api(`/api/jobs/${state.job.id}/phone-cleanup`, {method: 'POST'}), 'Asked the phone to delete the photos.');
+  }
+};
+$('btnCapture').onclick = () => act(() => api('/api/capture', {method: 'POST'}), 'Capture sent.');
+$('btnFlush').onclick = () => act(() => api(`/api/jobs/${state.job.id}/flush`, {method: 'POST'}), 'Asked the phone to upload.');
+
+// ---- Quick Diagnostics
+function setDiag(msg, isErr = false) {
+  $('diagNote').textContent = msg;
+  $('diagNote').className = `text-body-sm ${isErr ? 'text-error' : 'text-primary'} empty:hidden`;
+  setTimeout(() => $('diagNote').textContent = '', 3500);
+}
+$('btnDiagRefresh').onclick = async () => {
+  try {
+    await api('/api/printer/refresh', {method: 'POST'});
+    setDiag('Requested full telemetry refresh from printer.');
+    refresh();
+  } catch (e) {
+    setDiag(e.message, true);
+  }
+};
+$('btnDiagCapture').onclick = async () => {
+  try {
+    await api('/api/capture', {method: 'POST'});
+    setDiag('Test capture sent to phone.');
+    refresh();
+  } catch (e) {
+    setDiag(e.message, true);
+  }
+};
+$('btnDiagCopy').onclick = async () => {
+  if (!state) return;
+  const dump = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    printer: state.printer,
+    phone: state.phone,
+    device: state.device,
+    recent_events: state.events.slice(-20),
+  }, null, 2);
+  try {
+    await navigator.clipboard.writeText(dump);
+    setDiag('Diagnostic log copied to clipboard.');
+  } catch {
+    setDiag('Could not access clipboard.', true);
+  }
+};
+
+// ---- Drag & Drop Upload
 const drop = $('drop');
-drop.onclick = e => { if (e.target === drop) $('fileInput').click(); };
 ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
 drop.addEventListener('drop', e => { e.preventDefault(); upload(e.dataTransfer.files); });
-$('fileInput').onchange = e => upload(e.target.files);
+$('fileInput').onchange = e => { upload(e.target.files); e.target.value = ''; };
+
 async function upload(files) {
-  if (!state.job || !files.length) return;
+  if (!state || !state.job || !files.length) return;
   const fd = new FormData();
   for (const f of files) fd.append('files', f);
   $('actNote').textContent = `Uploading ${files.length} file(s)…`;
   await act(() => api(`/api/jobs/${state.job.id}/upload`, {method: 'POST', body: fd}), 'Upload done.');
 }
 
-// ---- live printer camera: ask for a frame newer than the one shown, repeat while visible
+// ---- Live Printer Camera
 const cam = {on: localStorage.getItem('cam') !== 'off', seq: 0, shownAt: 0, running: false, url: null};
 $('btnCam').onclick = () => {
   cam.on = !cam.on;
@@ -479,8 +1830,17 @@ $('btnCam').onclick = () => {
   camUi();
 };
 function camUi(msg) {
-  $('btnCam').textContent = cam.on ? 'Pause' : 'Show';
-  if (!cam.on) { $('camNote').textContent = 'paused'; $('camImg').hidden = true; $('camOff').hidden = false; $('camOff').textContent = 'Paused'; return; }
+  $('btnCamLabel').textContent = cam.on ? 'Pause' : 'Show';
+  $('btnCamIcon').textContent = cam.on ? 'pause' : 'play_arrow';
+  if (!cam.on) {
+    $('camNote').textContent = 'Paused';
+    $('camNote').className = 'font-mono text-mono-sm text-outline tabular-nums';
+    $('camImg').hidden = true;
+    $('camOff').hidden = false;
+    $('camOff').textContent = 'Paused';
+    return;
+  }
+  $('camNote').className = 'font-mono text-mono-sm text-primary tabular-nums';
   if (msg !== undefined) $('camNote').textContent = msg;
 }
 async function camLoop() {
@@ -492,34 +1852,495 @@ async function camLoop() {
         const r = await fetch(`/api/printer/camera.jpg?after=${cam.seq}`, {cache: 'no-store'});
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
         const seq = parseInt(r.headers.get('X-Frame') || '0', 10);
-        if (seq !== cam.seq) {  // also accepts a lower number: the server restarted
+        if (seq !== cam.seq) {
           cam.seq = seq;
           cam.shownAt = Date.now() / 1000 - parseFloat(r.headers.get('X-Frame-Age') || '0');
           const url = URL.createObjectURL(await r.blob());
           $('camImg').src = url;
           if (cam.url) URL.revokeObjectURL(cam.url);
           cam.url = url;
-          $('camImg').hidden = false; $('camOff').hidden = true;
+          $('camImg').hidden = false;
+          $('camOff').hidden = true;
         }
       } catch (e) {
-        $('camImg').hidden = true; $('camOff').hidden = false;
+        $('camImg').hidden = true;
+        $('camOff').hidden = false;
         $('camOff').textContent = `No picture from the printer camera (${e.message})`;
         await new Promise(res => setTimeout(res, 5000));
       }
     }
-  } finally { cam.running = false; }
+  } finally {
+    cam.running = false;
+  }
 }
 setInterval(() => {
   const has = !!(state && state.camera);
   $('camCard').hidden = !has;
   if (!has || !cam.on) { camUi(); return; }
-  camUi(cam.shownAt ? `live · picture from ${Math.max(0, Math.round(Date.now() / 1000 - cam.shownAt))}s ago` : 'connecting…');
+  camUi(cam.shownAt ? `Live · ${Math.max(0, Math.round(Date.now() / 1000 - cam.shownAt))}s ago` : 'Connecting…');
   camLoop();
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) camLoop(); });
 
 refresh();
 setInterval(refresh, 1500);
+
+// =========================================================================
+// Layer Matrix Hover Tooltip + Click-to-Inspect
+// =========================================================================
+const STATE_LABELS = {
+  uploaded: {text: 'On server', cls: 'bg-primary/20 text-primary'},
+  captured: {text: 'On phone', cls: 'bg-warning-container text-on-warning-container'},
+  requested: {text: 'Waiting', cls: 'bg-warning-container/60 text-on-warning-container'},
+  missed: {text: 'Missed', cls: 'bg-error-container text-on-error-container'},
+  new: {text: 'Pending', cls: 'bg-surface-container text-outline'},
+};
+let hoveredLayer = null;
+
+function positionTooltip(e) {
+  const tt = $('layerTooltip');
+  const pad = 14;
+  const w = tt.offsetWidth || 240;
+  const h = tt.offsetHeight || 210;
+  let x = e.clientX + pad;
+  let y = e.clientY - h - pad;
+  if (x + w > window.innerWidth - 10) x = e.clientX - w - pad;
+  if (y < 10) y = e.clientY + pad;
+  if (y + h > window.innerHeight - 10) y = window.innerHeight - h - 10;
+  tt.style.left = Math.max(8, x) + 'px';
+  tt.style.top = Math.max(8, y) + 'px';
+}
+
+$('strip').addEventListener('mouseover', e => {
+  const cell = e.target.closest('.layer-cell');
+  if (!cell || !state || !state.job) return;
+  const layer = Number(cell.dataset.layer);
+  const st = cell.dataset.state || 'new';
+  const tries = Number(cell.dataset.tries || 0);
+  const isLate = cell.dataset.late === '1';
+  hoveredLayer = layer;
+
+  const meta = STATE_LABELS[st] || STATE_LABELS.new;
+  $('ltTitle').textContent = `Layer ${layer}`;
+  $('ltBadge').textContent = meta.text;
+  $('ltBadge').className = `px-1.5 py-0.5 rounded-xs font-mono text-[10px] uppercase ${meta.cls}`;
+
+  const subParts = [];
+  if (tries > 1) subParts.push(`${tries} tries`);
+  if (isLate) subParts.push('Re-captured');
+  subParts.push(st === 'uploaded' ? 'Click to open full photo' : 'Click to inspect nearby');
+  $('ltSub').textContent = subParts.join(' · ');
+
+  const imgWrap = $('ltImgWrap');
+  const img = $('ltImg');
+  if (st === 'uploaded') {
+    const src = `/api/jobs/${state.job.id}/layer/${layer}/photo.jpg?w=320`;
+    imgWrap.hidden = false;
+    if (img.dataset.src !== src) {
+      img.dataset.src = src;
+      img.src = src;
+      img.onerror = () => { imgWrap.hidden = true; };
+    }
+  } else {
+    imgWrap.hidden = true;
+  }
+
+  $('layerTooltip').hidden = false;
+  positionTooltip(e);
+});
+
+$('strip').addEventListener('mousemove', e => {
+  if (!$('layerTooltip').hidden) positionTooltip(e);
+});
+
+$('strip').addEventListener('mouseleave', () => {
+  hoveredLayer = null;
+  $('layerTooltip').hidden = true;
+});
+
+$('strip').addEventListener('click', e => {
+  const cell = e.target.closest('.layer-cell');
+  if (!cell || !state || !state.job) return;
+  const layer = Number(cell.dataset.layer);
+  selectedMatrixLayer = layer;
+  renderMatrix(state.job);
+  $('layerTooltip').hidden = true;
+  openLayerInspector(layer);
+});
+
+// =========================================================================
+// Issue & Layer Frame Inspector Modal (with ±5 Filmstrip & Visual Effects)
+// =========================================================================
+const insp = {
+  jobId: null,
+  frames: [],
+  activeIdx: 0,
+  targetIdx: 0,
+  effect: 'original',
+  refMode: 'prev',
+  boost: 2.0,
+  mode: 'layer', // 'layer' | 'issue'
+  imgCache: new Map(),
+};
+
+function loadInspImage(url) {
+  if (insp.imgCache.has(url)) return insp.imgCache.get(url);
+  const p = new Promise((resolve, reject) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => resolve(im);
+    im.onerror = reject;
+    im.src = url;
+  });
+  insp.imgCache.set(url, p);
+  return p;
+}
+
+function setInspEffect(eff) {
+  insp.effect = eff;
+  for (const btn of document.querySelectorAll('.insp-eff-btn')) {
+    const on = btn.dataset.effect === eff;
+    btn.className = 'insp-eff-btn px-3 py-1 rounded-sm font-label text-label-sm transition-colors ' +
+      (on ? 'bg-primary text-on-primary font-semibold' : 'bg-surface-container-high text-on-surface-variant hover:text-on-surface');
+  }
+  renderInspectorCanvas();
+}
+
+for (const btn of document.querySelectorAll('.insp-eff-btn')) {
+  btn.onclick = () => setInspEffect(btn.dataset.effect);
+}
+$('inspRefMode').onchange = e => { insp.refMode = e.target.value; renderInspectorCanvas(); };
+$('inspBoost').oninput = e => {
+  insp.boost = parseFloat(e.target.value);
+  $('inspBoostVal').textContent = insp.boost.toFixed(1) + '×';
+  renderInspectorCanvas();
+};
+
+function closeInspector() {
+  $('inspectorModal').hidden = true;
+}
+$('btnCloseInsp').onclick = closeInspector;
+$('inspectorModal').addEventListener('click', e => {
+  if (e.target === $('inspectorModal')) closeInspector();
+});
+document.addEventListener('keydown', e => {
+  if ($('inspectorModal').hidden) return;
+  if (e.key === 'Escape') closeInspector();
+  else if (e.key === 'ArrowLeft') stepInspector(-1);
+  else if (e.key === 'ArrowRight') stepInspector(1);
+});
+
+function stepInspector(delta) {
+  const next = insp.activeIdx + delta;
+  if (next >= 0 && next < insp.frames.length) {
+    insp.activeIdx = next;
+    renderInspectorStrip();
+    renderInspectorCanvas();
+  }
+}
+$('btnInspPrev').onclick = () => stepInspector(-1);
+$('btnInspNext').onclick = () => stepInspector(1);
+
+function renderSparkline(scores, alertLayer) {
+  const wrap = $('inspSparkWrap');
+  if (!scores || scores.length < 2) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  const recent = scores.slice(-60);
+  const maxVal = Math.max(0.05, ...recent.map(s => s[1] || 0));
+  $('inspSparkPeak').textContent = `Peak ${Math.round(maxVal * 100)}%`;
+  const W = 240, H = 54, pad = 4;
+  const pts = recent.map((s, i) => {
+    const x = pad + (i / (recent.length - 1)) * (W - pad * 2);
+    const y = H - pad - ((s[1] || 0) / maxVal) * (H - pad * 2);
+    return {x, y, layer: s[0], val: s[1]};
+  });
+  const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const area = `${path} L${pts[pts.length - 1].x.toFixed(1)},${H - pad} L${pts[0].x.toFixed(1)},${H - pad} Z`;
+  const hit = pts.find(p => p.layer === alertLayer) || pts[pts.length - 1];
+  $('inspSpark').innerHTML = `
+    <path d="${area}" fill="rgba(255,180,171,0.18)"></path>
+    <path d="${path}" fill="none" stroke="#FFB4AB" stroke-width="2" stroke-linejoin="round"></path>
+    ${hit ? `<circle cx="${hit.x.toFixed(1)}" cy="${hit.y.toFixed(1)}" r="4" fill="#FFB4AB" stroke="#131410" stroke-width="1.5"></circle>` : ''}`;
+}
+
+async function openIssueInspector(idx) {
+  const item = currentIssues[idx];
+  if (!item || !state) return;
+  const j = state.job, p = state.printer;
+  insp.mode = 'issue';
+  insp.jobId = j ? j.id : null;
+
+  $('inspCode').textContent = item.code;
+  $('inspCode').className = `px-2.5 py-1 rounded-xs font-mono text-mono-sm font-bold shrink-0 ${
+    item.severity === 'error' ? 'bg-error-container text-on-error-container' : 'bg-warning-container text-on-warning-container'
+  }`;
+  $('inspTitle').textContent = item.title;
+  $('inspSubtitle').textContent = item.desc;
+
+  // Build detailed diagnostic cards
+  const cards = [];
+  if (item.id === 'failure_alert' && item.meta) {
+    const fa = item.meta;
+    cards.push({k: 'Detected Layer', v: fa.layer != null ? `Layer ${fa.layer}` : 'Unknown'});
+    cards.push({k: 'Bed Change', v: `${Math.round((fa.score || 0) * 100)}% of area`, cls: 'text-error'});
+    cards.push({k: 'Action Taken', v: fa.action === 'pause' ? 'Paused printer' : 'Alert only'});
+    cards.push({k: 'Detected At', v: fmtTime(fa.at) || '–'});
+    if (fa.file) cards.push({k: 'Trigger Frame', v: fa.file});
+    cards.push({k: 'Nozzle / Bed', v: `${p.nozzle_temp != null ? Math.round(p.nozzle_temp) + '°' : '–'} / ${p.bed_temp != null ? Math.round(p.bed_temp) + '°' : '–'}`});
+    cards.push({k: 'Sensitivity', v: `${state.settings.failure_sensitivity ?? 1.0}×`});
+    cards.push({k: 'Print Status', v: j ? j.status : '–'});
+    renderSparkline(j && j.failure ? j.failure.scores : [], fa.layer);
+  } else {
+    cards.push({k: 'Issue Code', v: item.code});
+    cards.push({k: 'Printer State', v: p.connected ? (p.gcode_state || 'idle') : 'Offline'});
+    cards.push({k: 'Nozzle / Bed', v: `${p.nozzle_temp != null ? Math.round(p.nozzle_temp) + '°' : '–'} / ${p.bed_temp != null ? Math.round(p.bed_temp) + '°' : '–'}`});
+    cards.push({k: 'Current Layer', v: j ? `${j.completed_layers} / ${j.total_layers || '?'}` : '–'});
+    $('inspSparkWrap').hidden = true;
+  }
+  $('inspDetailsWrap').hidden = false;
+  $('inspDetailsGrid').innerHTML = cards.map(c => `
+    <div class="bg-surface-container rounded-md px-3 py-2 flex flex-col gap-0.5 min-w-0">
+      <dt class="font-label text-[10px] uppercase text-on-surface-variant">${escapeHtml(c.k)}</dt>
+      <dd class="font-mono text-mono-sm font-bold ${c.cls || 'text-on-surface'} truncate" title="${escapeHtml(c.v)}">${escapeHtml(c.v)}</dd>
+    </div>`).join('');
+
+  $('inspStripLabel').textContent = 'Issue Context (5 photos before · trigger photo · 5 photos after)';
+  $('inspectorModal').hidden = false;
+
+  // Default to Change Heatmap for failure alerts so the anomaly pops immediately!
+  setInspEffect(item.id === 'failure_alert' ? 'heatmap' : 'original');
+
+  if (!j) {
+    insp.frames = [];
+    renderInspectorStrip();
+    renderInspectorCanvas();
+    return;
+  }
+
+  const q = item.file
+    ? `file=${encodeURIComponent(item.file)}&before=5&after=5`
+    : (item.layer != null ? `layer=${encodeURIComponent(item.layer)}&before=5&after=5` : 'before=5&after=5');
+  try {
+    const res = await api(`/api/jobs/${j.id}/frames?${q}`);
+    insp.frames = res.frames || [];
+    const cIdx = insp.frames.findIndex(f => f.is_center);
+    insp.targetIdx = cIdx >= 0 ? cIdx : 0;
+    insp.activeIdx = insp.targetIdx;
+  } catch {
+    insp.frames = [];
+    insp.targetIdx = 0;
+    insp.activeIdx = 0;
+  }
+  renderInspectorStrip();
+  renderInspectorCanvas();
+}
+
+async function openLayerInspector(layer) {
+  if (!state || !state.job) return;
+  const j = state.job;
+  insp.mode = 'layer';
+  insp.jobId = j.id;
+
+  const l = j.layers[layer];
+  const st = l ? l.s : 'new';
+  $('inspCode').textContent = `LAYER ${layer}`;
+  $('inspCode').className = 'px-2.5 py-1 rounded-xs bg-primary text-on-primary font-mono text-mono-sm font-bold shrink-0';
+  $('inspTitle').textContent = `Layer ${layer} Capture`;
+  $('inspSubtitle').textContent = `${(STATE_LABELS[st] || STATE_LABELS.new).text}${l && l.a > 1 ? ` · ${l.a} attempts` : ''}${l && l.late ? ' · Re-captured' : ''}`;
+  $('inspDetailsWrap').hidden = true;
+  $('inspStripLabel').textContent = 'Surrounding Layers (5 before · selected layer · 5 after)';
+  $('inspectorModal').hidden = false;
+
+  setInspEffect('original');
+
+  try {
+    const res = await api(`/api/jobs/${j.id}/frames?layer=${encodeURIComponent(layer)}&before=5&after=5`);
+    insp.frames = res.frames || [];
+    const cIdx = insp.frames.findIndex(f => f.is_center);
+    insp.targetIdx = cIdx >= 0 ? cIdx : 0;
+    insp.activeIdx = insp.targetIdx;
+  } catch {
+    insp.frames = [];
+    insp.targetIdx = 0;
+    insp.activeIdx = 0;
+  }
+  renderInspectorStrip();
+  renderInspectorCanvas();
+}
+
+function renderInspectorStrip() {
+  const strip = $('inspStrip');
+  if (!insp.frames.length) {
+    strip.innerHTML = '<p class="text-body-sm text-outline py-2">No uploaded photos available for this job yet.</p>';
+    $('btnInspPrev').disabled = true;
+    $('btnInspNext').disabled = true;
+    return;
+  }
+  $('btnInspPrev').disabled = insp.activeIdx <= 0;
+  $('btnInspNext').disabled = insp.activeIdx >= insp.frames.length - 1;
+
+  strip.innerHTML = insp.frames.map((f, i) => {
+    const isActive = i === insp.activeIdx;
+    const isTarget = i === insp.targetIdx;
+    const off = f.offset === 0 ? (insp.mode === 'issue' ? 'ISSUE' : 'CHOSEN') : (f.offset > 0 ? `+${f.offset}` : `${f.offset}`);
+    const ring = isActive
+      ? (isTarget && insp.mode === 'issue' ? 'ring-2 ring-error bg-error-container/30' : 'ring-2 ring-primary bg-primary/15')
+      : isTarget
+        ? 'ring-1 ring-warning/80 bg-surface-container-high'
+        : 'bg-surface-container hover:bg-surface-container-high';
+    const badgeCls = isTarget
+      ? (insp.mode === 'issue' ? 'bg-error text-on-error' : 'bg-primary text-on-primary')
+      : 'bg-black/70 text-on-surface-variant';
+    const thumbUrl = `/api/jobs/${insp.jobId}/photo/${encodeURIComponent(f.file)}?w=240`;
+    return `
+      <button type="button" onclick="selectInspFrame(${i})" class="shrink-0 w-[108px] rounded-md p-1.5 flex flex-col gap-1 text-left transition-all ${ring}">
+        <div class="relative w-full aspect-[4/3] rounded-xs overflow-hidden bg-surface-container-lowest">
+          <img src="${thumbUrl}" alt="Layer ${f.layer ?? '?'}" loading="lazy" class="w-full h-full object-cover block">
+          <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded-[3px] font-mono text-[9.5px] font-bold ${badgeCls}">${off}</span>
+        </div>
+        <div class="flex items-center justify-between gap-1 font-mono text-[10.5px]">
+          <span class="text-on-surface font-semibold truncate">L${f.layer ?? '?'}</span>
+          <span class="text-outline tabular-nums">${fmtTime(f.acked_at).replace(/:\d\d\s*/, ' ')}</span>
+        </div>
+      </button>`;
+  }).join('');
+
+  // Keep active thumb in view
+  const activeBtn = strip.children[insp.activeIdx];
+  if (activeBtn) activeBtn.scrollIntoView({behavior: 'smooth', block: 'nearest', inline: 'center'});
+}
+
+function selectInspFrame(i) {
+  insp.activeIdx = i;
+  renderInspectorStrip();
+  renderInspectorCanvas();
+}
+
+async function renderInspectorCanvas() {
+  const canvas = $('inspCanvas');
+  const empty = $('inspEmpty');
+  const caption = $('inspCaption');
+
+  if (!insp.frames.length || !insp.jobId) {
+    canvas.hidden = true;
+    empty.hidden = false;
+    caption.textContent = '';
+    return;
+  }
+
+  const cur = insp.frames[insp.activeIdx];
+  const offTxt = cur.offset === 0
+    ? (insp.mode === 'issue' ? 'Trigger frame' : 'Selected layer')
+    : (cur.offset > 0 ? `+${cur.offset} after` : `${Math.abs(cur.offset)} before`);
+  caption.textContent = `Layer ${cur.layer ?? '?'} · ${offTxt} · ${cur.file}${cur.acked_at ? ' · ' + fmtTime(cur.acked_at) : ''}`;
+
+  const curUrl = `/api/jobs/${insp.jobId}/photo/${encodeURIComponent(cur.file)}?w=1100`;
+  const needRef = insp.effect === 'heatmap' || insp.effect === 'diff';
+  const refIdx = insp.refMode === 'first' ? 0 : Math.max(0, insp.activeIdx - 1);
+  const refFrame = insp.frames[refIdx];
+  const refUrl = needRef && refFrame ? `/api/jobs/${insp.jobId}/photo/${encodeURIComponent(refFrame.file)}?w=1100` : null;
+
+  try {
+    const [curImg, refImg] = await Promise.all([
+      loadInspImage(curUrl),
+      refUrl && refUrl !== curUrl ? loadInspImage(refUrl) : Promise.resolve(null),
+    ]);
+
+    canvas.hidden = false;
+    empty.hidden = true;
+    const w = curImg.naturalWidth || 800;
+    const h = curImg.naturalHeight || 600;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', {willReadFrequently: true});
+
+    if (insp.effect === 'original') {
+      ctx.filter = 'none';
+      ctx.drawImage(curImg, 0, 0, w, h);
+      return;
+    }
+
+    if (insp.effect === 'contrast') {
+      const b = insp.boost;
+      ctx.filter = `contrast(${(1 + 0.35 * b).toFixed(2)}) brightness(${(1.04 + 0.04 * b).toFixed(2)}) saturate(${(1.1 + 0.15 * b).toFixed(2)})`;
+      ctx.drawImage(curImg, 0, 0, w, h);
+      ctx.filter = 'none';
+      return;
+    }
+
+    ctx.filter = 'none';
+    ctx.drawImage(curImg, 0, 0, w, h);
+    const curData = ctx.getImageData(0, 0, w, h);
+    const cd = curData.data;
+
+    if (insp.effect === 'edges') {
+      const gray = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < cd.length; i += 4, p++) {
+        gray[p] = (cd[i] * 77 + cd[i + 1] * 150 + cd[i + 2] * 29) >> 8;
+      }
+      const gain = insp.boost * 1.4;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          const gx = -gray[idx - w - 1] + gray[idx - w + 1] - 2 * gray[idx - 1] + 2 * gray[idx + 1] - gray[idx + w - 1] + gray[idx + w + 1];
+          const gy = -gray[idx - w - 1] - 2 * gray[idx - w] - gray[idx - w + 1] + gray[idx + w - 1] + 2 * gray[idx + w] + gray[idx + w + 1];
+          const mag = Math.min(255, Math.hypot(gx, gy) * gain * 0.35);
+          const o = idx * 4;
+          if (mag > 32) {
+            cd[o] = Math.min(255, mag * 1.1);
+            cd[o + 1] = Math.min(255, 120 + mag * 0.7);
+            cd[o + 2] = Math.min(255, mag * 0.25);
+          } else {
+            cd[o] = cd[o] * 0.25;
+            cd[o + 1] = cd[o + 1] * 0.25;
+            cd[o + 2] = cd[o + 2] * 0.28;
+          }
+        }
+      }
+      ctx.putImageData(curData, 0, 0);
+      return;
+    }
+
+    if ((insp.effect === 'heatmap' || insp.effect === 'diff') && refImg) {
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d', {willReadFrequently: true});
+      octx.drawImage(refImg, 0, 0, w, h);
+      const rd = octx.getImageData(0, 0, w, h).data;
+      const gain = insp.boost * 1.6;
+      const isMask = insp.effect === 'diff';
+
+      for (let i = 0; i < cd.length; i += 4) {
+        const d = (Math.abs(cd[i] - rd[i]) + Math.abs(cd[i + 1] - rd[i + 1]) + Math.abs(cd[i + 2] - rd[i + 2])) / 3;
+        const v = Math.min(255, Math.max(0, (d - 12) * gain));
+        if (isMask) {
+          if (v > 10) {
+            cd[i] = Math.min(255, v * 1.35);
+            cd[i + 1] = Math.min(255, v > 150 ? (255 - v) * 1.5 : v * 0.85);
+            cd[i + 2] = Math.min(255, v < 90 ? v * 0.7 : 20);
+          } else {
+            cd[i] = 14; cd[i + 1] = 15; cd[i + 2] = 11;
+          }
+        } else {
+          // Thermal overlay blended onto slightly dimmed original image
+          const a = Math.min(0.82, v / 190);
+          const hr = 255;
+          const hg = v > 140 ? Math.max(20, 220 - (v - 140) * 1.8) : 230;
+          const hb = 30;
+          const baseR = cd[i] * 0.72, baseG = cd[i + 1] * 0.72, baseB = cd[i + 2] * 0.72;
+          cd[i] = baseR * (1 - a) + hr * a;
+          cd[i + 1] = baseG * (1 - a) + hg * a;
+          cd[i + 2] = baseB * (1 - a) + hb * a;
+        }
+      }
+      ctx.putImageData(curData, 0, 0);
+    }
+  } catch {
+    canvas.hidden = true;
+    empty.hidden = false;
+  }
+}
 </script>
 </body>
 </html>

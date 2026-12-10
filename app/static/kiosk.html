@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A1 Print Studio — Kiosk Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    /** @type {import('tailwindcss').Config} */
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'primary': '#4BE277',
+            'on-primary': '#003915',
+            'primary-container': '#22C55E',
+            'on-primary-container': '#004B1E',
+            'secondary': '#FFB4A1',
+            'on-secondary': '#5D1805',
+            'secondary-container': '#7F301B',
+            'on-secondary-container': '#FFA087',
+            'tertiary': '#FFB5AB',
+            'on-tertiary': '#60130D',
+            'error': '#FFB4AB',
+            'on-error': '#690005',
+            'error-container': '#93000A',
+            'on-error-container': '#FFDAD6',
+            'warning': '#FFB95F',
+            'on-warning': '#472A00',
+            'warning-container': '#653E00',
+            'on-warning-container': '#FFDDB8',
+            'background': '#131410',
+            'on-background': '#E4E2DC',
+            'surface': '#131410',
+            'surface-dim': '#131410',
+            'surface-bright': '#393935',
+            'surface-container-lowest': '#0E0F0B',
+            'surface-container-low': '#1B1C18',
+            'surface-container': '#1F201C',
+            'surface-container-high': '#292A26',
+            'surface-container-highest': '#343531',
+            'on-surface': '#E4E2DC',
+            'surface-variant': '#3D4A3D',
+            'on-surface-variant': '#BCCBB9',
+            'outline': '#869585',
+            'outline-variant': '#3D4A3D',
+          },
+          borderRadius: {
+            'xs': '4px',
+            'sm': '8px',
+            'DEFAULT': '12px',
+            'md': '12px',
+            'lg': '16px',
+            'xl': '20px',
+            'full': '9999px',
+          },
+          fontFamily: {
+            'display': ['"Space Grotesk"', 'sans-serif'],
+            'headline': ['"Space Grotesk"', 'sans-serif'],
+            'title': ['"Geist"', 'system-ui', 'sans-serif'],
+            'body': ['"Geist"', 'system-ui', 'sans-serif'],
+            'label': ['"Geist"', 'system-ui', 'sans-serif'],
+            'mono': ['"Space Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      background-color: #131410;
+    }
+    [hidden] { display: none !important; }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .layer-cell {
+      width: 100%;
+      height: 100%;
+      min-height: 4px;
+      border-radius: 3px;
+      background-color: #343531;
+      transition: background-color 150ms ease-out;
+    }
+    .layer-cell.uploaded { background-color: #4BE277; }
+    .layer-cell.captured { background-color: #FFB95F; }
+    .layer-cell.requested { background-color: #FFB95F; opacity: 0.55; }
+    .layer-cell.missed { background-color: #FFB4A1; }
+    .layer-cell.late { box-shadow: inset 0 0 0 1.5px #E4E2DC; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased select-none">
+  <div class="w-screen h-screen overflow-hidden flex flex-col p-2.5 gap-2.5">
+
+    <!-- ACTIVE ALERTS (auto-hide after 30s on kiosk; Machine Health still tracks them) -->
+    <section id="alert" hidden class="shrink-0 bg-error-container text-on-error-container rounded-lg px-4 py-2 flex items-center gap-3">
+      <img id="alertImg" alt="Failure frame" class="w-16 h-12 object-cover rounded-xs bg-surface-container-lowest shrink-0">
+      <span class="material-symbols-outlined text-[22px] shrink-0" aria-hidden="true">error</span>
+      <div class="flex-1 min-w-0">
+        <strong class="font-title text-[15px]">Suspected Print Failure:</strong>
+        <span id="alertText" class="text-[14px] ml-1.5"></span>
+      </div>
+      <span id="alertTimer" class="font-mono text-[12px] opacity-80 tabular-nums shrink-0"></span>
+    </section>
+
+    <section id="camAlert" hidden class="shrink-0 bg-warning-container text-on-warning-container rounded-lg px-4 py-2 flex items-center gap-2.5">
+      <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">no_photography</span>
+      <strong class="font-label text-[14px] font-semibold shrink-0">Phone not capturing:</strong>
+      <span id="camAlertText" class="text-[13px] truncate flex-1"></span>
+      <span id="camAlertTimer" class="font-mono text-[12px] opacity-80 tabular-nums shrink-0"></span>
+    </section>
+
+    <!-- MAIN 3-COLUMN KIOSK GRID (fills exact remaining viewport height) -->
+    <main class="flex-1 min-h-0 grid grid-cols-[calc(33.333%-1.5rem)_minmax(0,1fr)_25%] gap-2.5">
+
+      <!-- ============================================================ -->
+      <!-- LEFT COLUMN: Progress, Telemetry, Phone, Pipeline            -->
+      <!-- ============================================================ -->
+      <div class="min-w-0 flex flex-col gap-2 min-h-0">
+
+        <!-- Print Progress & Capture KPIs -->
+        <section class="shrink-0 bg-surface-container-low rounded-lg p-3 flex flex-col gap-2 border border-outline-variant/20">
+          <!-- Job Title + Status inline -->
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <h1 id="jobName" class="font-headline text-[15px] leading-tight font-bold text-on-surface truncate">Waiting for print…</h1>
+            <span id="jobStatusPill" class="shrink-0 px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-[11px] font-semibold uppercase tracking-wide">Idle</span>
+          </div>
+
+          <div class="flex items-end justify-between gap-2">
+            <div class="flex flex-col">
+              <div class="flex items-baseline gap-2.5">
+                <span id="heroPct" class="font-headline text-[38px] leading-none font-bold text-primary tabular-nums">–%</span>
+                <div class="flex items-baseline gap-1">
+                  <span id="sLayers" class="font-headline text-[20px] font-bold text-on-surface tabular-nums">–</span>
+                  <span id="sLayersTotal" class="font-mono text-[13px] text-outline tabular-nums"></span>
+                  <span class="text-[11px] text-on-surface-variant ml-0.5">layers</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col items-end text-right">
+              <span class="font-label text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold">Remaining</span>
+              <span id="sEta" class="font-headline text-[22px] leading-tight font-bold text-on-surface tabular-nums">–</span>
+            </div>
+          </div>
+
+          <!-- Hero Progress Bar -->
+          <div class="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden">
+            <div id="bLayers" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <!-- 3 Capture Pipeline KPIs -->
+          <div class="grid grid-cols-3 gap-1.5">
+            <article class="bg-surface-container rounded-md p-2 flex flex-col justify-between gap-1">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-[10px] uppercase font-semibold text-on-surface-variant">Captured</span>
+                <span class="material-symbols-outlined text-primary text-[15px]" aria-hidden="true">photo_camera</span>
+              </div>
+              <div class="flex items-baseline gap-1">
+                <span id="sCaptured" class="font-headline text-[20px] leading-none font-bold text-on-surface tabular-nums">–</span>
+                <span id="sCapturedTotal" class="font-mono text-[11px] text-outline tabular-nums"></span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                <div id="bCaptured" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="sCapturedSub" class="text-[10.5px] text-on-surface-variant truncate">–</p>
+            </article>
+
+            <article class="bg-surface-container rounded-md p-2 flex flex-col justify-between gap-1">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-[10px] uppercase font-semibold text-on-surface-variant">On Server</span>
+                <span class="material-symbols-outlined text-warning text-[15px]" aria-hidden="true">cloud_upload</span>
+              </div>
+              <div class="flex items-baseline gap-1">
+                <span id="sUploaded" class="font-headline text-[20px] leading-none font-bold text-on-surface tabular-nums">–</span>
+                <span id="sUploadedTotal" class="font-mono text-[11px] text-outline tabular-nums"></span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                <div id="bUploaded" class="h-full bg-warning rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="sUploadedSub" class="text-[10.5px] text-on-surface-variant truncate tabular-nums">–</p>
+            </article>
+
+            <article class="bg-surface-container rounded-md p-2 flex flex-col justify-between gap-1">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-[10px] uppercase font-semibold text-on-surface-variant">Missed</span>
+                <span id="missedIcon" class="material-symbols-outlined text-on-surface-variant text-[15px]" aria-hidden="true">check_circle</span>
+              </div>
+              <div class="flex items-baseline gap-1">
+                <span id="sMissed" class="font-headline text-[20px] leading-none font-bold text-on-surface tabular-nums">–</span>
+              </div>
+              <p id="sMissedSub" class="text-[10.5px] text-on-surface-variant truncate tabular-nums">–</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- Printer Hardware Telemetry -->
+        <section class="shrink-0 bg-surface-container-low rounded-lg p-3 flex flex-col gap-2 border border-outline-variant/20">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="material-symbols-outlined text-on-surface-variant text-[17px] shrink-0" aria-hidden="true">print</span>
+              <h2 class="font-title text-[14px] font-semibold text-on-surface truncate">Printer Telemetry</h2>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="printerBadge" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant">
+                <span id="printerDot" class="w-2 h-2 rounded-full bg-outline shrink-0" aria-hidden="true"></span>
+                <span id="printerText" class="font-label text-[11px] font-semibold">Connecting…</span>
+              </span>
+              <span id="printerWarnBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant">
+                <span id="printerWarnIcon" class="material-symbols-outlined text-[13px] hidden" aria-hidden="true">warning</span>
+                <span id="printerWarnText" class="font-label text-[11px] font-semibold tabular-nums">Offline</span>
+              </span>
+            </div>
+          </header>
+
+          <dl class="grid grid-cols-2 gap-1.5">
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex flex-col">
+              <dt class="font-label text-[10px] uppercase text-on-surface-variant font-semibold">Nozzle</dt>
+              <dd id="tNozzle" class="font-mono text-[18px] font-bold text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex flex-col">
+              <dt class="font-label text-[10px] uppercase text-on-surface-variant font-semibold">Heated Bed</dt>
+              <dd id="tBed" class="font-mono text-[18px] font-bold text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center justify-between">
+              <dt class="font-label text-[12px] text-on-surface-variant">Part Fan</dt>
+              <dd id="tFan" class="font-mono text-[15px] font-bold text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center justify-between">
+              <dt class="font-label text-[12px] text-on-surface-variant">Speed</dt>
+              <dd id="tSpeed" class="font-mono text-[14px] font-bold text-on-surface">–</dd>
+            </div>
+            <div class="col-span-2 bg-surface-container rounded-sm px-2.5 py-1 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-label text-[12px] text-on-surface-variant">Wi-Fi</span>
+                <span id="tWifi" class="font-mono text-[13px] font-bold text-on-surface tabular-nums">–</span>
+              </div>
+              <span id="mqttSync" class="font-mono text-[11.5px] text-outline tabular-nums">Awaiting MQTT…</span>
+            </div>
+          </dl>
+        </section>
+
+        <!-- Phone Capture Rig Telemetry -->
+        <section class="shrink-0 bg-surface-container-low rounded-lg p-3 flex flex-col gap-1.5 border border-outline-variant/20">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="material-symbols-outlined text-on-surface-variant text-[17px] shrink-0" aria-hidden="true">smartphone</span>
+              <h2 class="font-title text-[14px] font-semibold text-on-surface truncate">Phone Capture Rig</h2>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="phoneBadge" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant">
+                <span id="phoneDot" class="w-2 h-2 rounded-full bg-outline shrink-0" aria-hidden="true"></span>
+                <span id="phoneText" class="font-label text-[11px] font-semibold">Phone</span>
+              </span>
+              <span id="phoneCamState" class="font-label text-[11px] font-semibold text-outline">No status</span>
+            </div>
+          </header>
+
+          <p id="phoneStaleNote" hidden class="text-[11.5px] text-warning bg-warning-container/40 rounded-sm px-2.5 py-1 truncate"></p>
+
+          <dl class="grid grid-cols-2 gap-1.5">
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <dt class="font-label text-[12px] text-on-surface-variant">Battery</dt>
+              <dd id="pBattery" class="font-mono text-[15px] font-bold text-on-surface tabular-nums flex items-center gap-0.5">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <dt class="font-label text-[12px] text-on-surface-variant">Temp</dt>
+              <dd id="pTemp" class="font-mono text-[13.5px] font-bold text-on-surface tabular-nums truncate">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <dt class="font-label text-[12px] text-on-surface-variant">Free</dt>
+              <dd id="pStorage" class="font-mono text-[14px] font-bold text-on-surface tabular-nums">–</dd>
+            </div>
+            <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <dt class="font-label text-[12px] text-on-surface-variant">On Phone</dt>
+              <dd id="pPhotos" class="font-mono text-[13px] font-bold text-on-surface tabular-nums truncate">–</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- Timelapse Status, Active Config & Quick Controls -->
+        <section class="flex-1 min-h-0 bg-surface-container-low rounded-lg p-3 flex flex-col justify-between gap-1.5 border border-outline-variant/20 overflow-hidden">
+          <div class="flex flex-col gap-1">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-on-surface-variant text-[17px]" aria-hidden="true">movie</span>
+                <h2 class="font-title text-[14px] font-semibold text-on-surface">Timelapse &amp; Config</h2>
+              </div>
+              <span id="renderBadge" class="px-2 py-0.5 rounded-full bg-surface-container-high font-mono text-[11px] font-semibold text-on-surface-variant">Standby</span>
+            </header>
+
+            <div id="renderBarWrap" hidden class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+              <div id="renderBar" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <p id="dlNote" class="text-[12px] text-on-surface-variant truncate tabular-nums">Waiting for print data…</p>
+            <p id="cleanNote" class="text-[11px] text-outline truncate empty:hidden"></p>
+          </div>
+
+          <!-- Active Configuration Grid -->
+          <dl id="configPills" class="grid grid-cols-3 gap-1.5"></dl>
+
+          <!-- Compact Kiosk Touch Actions -->
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-1.5">
+              <button id="btnCapture" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-primary text-on-primary font-label text-[12.5px] font-semibold hover:bg-primary-container disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">photo_camera</span>
+                <span>Capture Now</span>
+              </button>
+              <button id="btnFlush" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-surface-container-high text-on-surface font-label text-[12.5px] font-semibold hover:bg-surface-container-highest disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">upload</span>
+                <span>Upload Batch</span>
+              </button>
+              <button id="btnRefreshPrinter" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-sm bg-surface-container-high text-on-surface font-label text-[12.5px] font-semibold hover:bg-surface-container-highest transition-colors" title="Refresh printer telemetry">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">sync</span>
+              </button>
+            </div>
+            <p id="actNote" class="text-[11px] text-primary truncate empty:hidden"></p>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- CENTER COLUMN: Merged Side-by-Side Visuals & Matrix          -->
+      <!-- ============================================================ -->
+      <div class="min-w-0 flex flex-col gap-2.5 min-h-0">
+
+        <!-- Merged Side-by-Side Visual Stage (Printer Camera Left | Latest Phone Photo Right) -->
+        <section class="flex-[1.55] min-h-0 bg-surface-container-low rounded-lg p-3 flex gap-2.5 border border-outline-variant/20">
+          <!-- Left Pane: Printer Live Camera -->
+          <div id="camCard" hidden class="flex-1 min-w-0 min-h-0 flex flex-col gap-1.5">
+            <header class="shrink-0 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" aria-hidden="true"></span>
+                <h2 class="font-title text-[14px] font-semibold text-on-surface truncate">Printer Camera</h2>
+                <span id="camNote" class="font-mono text-[11px] text-primary tabular-nums truncate">Connecting…</span>
+              </div>
+              <button id="btnCam" type="button" class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface font-label text-[11px] font-medium hover:bg-surface-container-highest transition-colors">
+                <span id="btnCamIcon" class="material-symbols-outlined text-[14px]" aria-hidden="true">pause</span>
+                <span id="btnCamLabel">Pause</span>
+              </button>
+            </header>
+            <div class="flex-1 min-h-0 rounded-md overflow-hidden bg-surface-container-lowest flex items-center justify-center">
+              <img id="camImg" alt="Live printer camera" hidden class="w-full h-full object-contain bg-black block">
+              <div id="camOff" class="w-full h-full flex items-center justify-center text-[12px] text-on-surface-variant px-3 text-center">
+                Connecting to printer camera…
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Pane: Latest Phone Timelapse Photo -->
+          <div class="flex-1 min-w-0 min-h-0 flex flex-col gap-1.5">
+            <header class="shrink-0 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="material-symbols-outlined text-on-surface-variant text-[16px] shrink-0" aria-hidden="true">photo_library</span>
+                <h2 class="font-title text-[14px] font-semibold text-on-surface truncate">Latest Phone Photo</h2>
+              </div>
+              <span id="latestPhotoMeta" class="font-mono text-[11px] text-on-surface-variant tabular-nums shrink-0"></span>
+            </header>
+            <div id="previewWrap" class="flex-1 min-h-0 rounded-md overflow-hidden bg-surface-container-lowest flex items-center justify-center">
+              <div class="flex flex-col items-center justify-center gap-1.5 text-on-surface-variant">
+                <span class="material-symbols-outlined text-[26px] text-outline" aria-hidden="true">photo_library</span>
+                <span class="text-[12px]">No photos on the server yet</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Layer Capture Matrix (auto-sized to never scroll) -->
+        <section class="flex-1 min-h-0 bg-surface-container-low rounded-lg p-3.5 flex flex-col gap-2 border border-outline-variant/20">
+          <header class="shrink-0 flex items-center justify-between gap-2">
+            <h2 class="font-title text-[15px] font-semibold text-on-surface">Layer Matrix</h2>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-on-surface-variant font-mono">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-[2px] bg-primary"></span><span id="legUploaded">0</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-[2px] bg-warning"></span><span id="legCaptured">0</span></span>
+              <span id="legWaitingWrap" class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-[2px] bg-warning/55"></span><span id="legWaiting">0</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-[2px] bg-secondary"></span><span id="legMissed">0</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-[2px] bg-surface-container-highest"></span><span id="legPending">0</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-[2px] border border-on-surface"></span><span id="legLate">0</span></span>
+            </div>
+          </header>
+
+          <div id="stripWrap" class="flex-1 min-h-0 w-full overflow-hidden">
+            <div id="strip" class="w-full h-full grid gap-[3px]" aria-label="Layer capture status grid"></div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- RIGHT COLUMN: Health, Maintenance, Batches, Logs             -->
+      <!-- ============================================================ -->
+      <div class="min-w-0 flex flex-col gap-2.5 min-h-0">
+
+        <!-- Machine Health & Active Issues -->
+        <section class="shrink-0 bg-surface-container-low rounded-lg p-3.5 flex flex-col gap-2 border border-outline-variant/20">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="maintActiveIcon" class="material-symbols-outlined text-primary text-[18px]" aria-hidden="true">verified</span>
+              <h2 class="font-title text-[15px] font-semibold text-on-surface">Machine Health</h2>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span id="maintJobCount" class="font-mono text-[11px] text-outline tabular-nums">0 prints</span>
+              <span id="maintIssuesPill" class="px-2 py-0.5 rounded-full bg-surface-container-high text-primary font-label text-[11px] font-semibold tabular-nums">0 active</span>
+            </div>
+          </header>
+          <div id="maintIssuesList" class="flex flex-col gap-1.5"></div>
+        </section>
+
+        <!-- A1 Preventive Maintenance Schedule -->
+        <section class="shrink-0 bg-surface-container-low rounded-lg p-3.5 flex flex-col gap-2 border border-outline-variant/20">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-on-surface-variant text-[18px]" aria-hidden="true">build</span>
+              <h2 class="font-title text-[15px] font-semibold text-on-surface">Maintenance</h2>
+            </div>
+            <span id="maintDueBadge" class="font-mono text-[11px] text-primary tabular-nums">All OK</span>
+          </header>
+          <div id="maintSchedule" class="flex flex-col gap-2"></div>
+        </section>
+
+        <!-- Recent Batches -->
+        <section class="shrink-0 bg-surface-container-low rounded-lg p-3.5 flex flex-col gap-2 border border-outline-variant/20">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-on-surface-variant text-[18px]" aria-hidden="true">inventory_2</span>
+              <h2 class="font-title text-[15px] font-semibold text-on-surface">Recent Batches</h2>
+            </div>
+            <span id="batchesCount" class="font-mono text-[12px] text-outline tabular-nums">0</span>
+          </header>
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-outline-variant/60 text-on-surface-variant text-[11px] font-label">
+                <th class="pb-1 pr-2">#</th>
+                <th class="pb-1 pr-2">Trigger</th>
+                <th class="pb-1 pr-2">Qty</th>
+                <th class="pb-1 pr-2">Status</th>
+                <th class="pb-1 text-right">Time</th>
+              </tr>
+            </thead>
+            <tbody id="batches" class="font-mono text-[11px]"></tbody>
+          </table>
+        </section>
+
+        <!-- Live Activity Feed (fills remaining height, clipped with no scrollbar) -->
+        <section class="flex-1 min-h-0 bg-surface-container-low rounded-lg p-3.5 flex flex-col gap-2 border border-outline-variant/20 overflow-hidden">
+          <header class="shrink-0 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-on-surface-variant text-[18px]" aria-hidden="true">terminal</span>
+              <h2 class="font-title text-[15px] font-semibold text-on-surface">Live Activity</h2>
+            </div>
+            <span id="kioskClock" class="font-mono text-[12px] font-bold text-on-surface-variant tabular-nums">--:--:--</span>
+          </header>
+          <div id="log" class="flex-1 min-h-0 overflow-hidden flex flex-col gap-1 font-mono text-[11.5px] leading-snug"></div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, lastPreview = null;
+const ALERT_TTL_MS = 30000;
+const alertShownAt = {failKey: null, failAt: 0, camKey: null, camAt: 0};
+
+const fmtTime = t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
+const pct = (a, b) => b ? Math.min(100, 100 * a / b) : 0;
+const ended = s => ['finished', 'failed', 'cancelled', 'stopped'].includes(s);
+const SPEEDS = {1: 'Silent', 2: 'Standard', 3: 'Sport', 4: 'Ludicrous'};
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+// ---- Live Clock
+function updateClock() {
+  $('kioskClock').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ---- Maintenance schedule (shared with main dashboard via localStorage)
+const DEFAULT_MAINT = [
+  {id: 'rails', name: 'X / Y Linear Rails Lube', interval_jobs: 25, serviced_at_jobs: 0},
+  {id: 'pei', name: 'Textured PEI Plate Wash', interval_jobs: 10, serviced_at_jobs: 0},
+  {id: 'zscrew', name: 'Z-Axis Lead Screw', interval_jobs: 50, serviced_at_jobs: 0},
+];
+function loadMaint() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('a1_maint_v1') || 'null');
+    if (Array.isArray(raw) && raw.length) return raw;
+  } catch {}
+  return DEFAULT_MAINT.map(x => ({...x}));
+}
+
+// ---- Refresh & Render
+async function refresh() {
+  try {
+    state = await api('/api/state');
+    render();
+  } catch {
+    $('printerText').textContent = 'Server unreachable';
+    $('printerDot').className = 'w-2 h-2 rounded-full bg-error shrink-0';
+    $('printerBadge').className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container';
+  }
+}
+
+function renderDevices() {
+  const d = state.device || {}, p = state.printer;
+
+  // Printer Health Badge
+  const warnCount = (p.hms ? p.hms.length : 0) + (p.print_error ? 1 : 0);
+  const badge = $('printerWarnBadge'), wIcon = $('printerWarnIcon'), wText = $('printerWarnText');
+  if (!p.connected) {
+    badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container';
+    wIcon.classList.remove('hidden');
+    wIcon.textContent = 'cloud_off';
+    wText.textContent = 'Offline';
+  } else if (p.print_error) {
+    badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container';
+    wIcon.classList.remove('hidden');
+    wIcon.textContent = 'error';
+    wText.textContent = `Err ${p.print_error}`;
+  } else if (warnCount > 0) {
+    badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container';
+    wIcon.classList.remove('hidden');
+    wIcon.textContent = 'warning';
+    wText.textContent = `${warnCount} warn`;
+  } else {
+    badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-high text-primary';
+    wIcon.classList.add('hidden');
+    wText.textContent = 'Healthy';
+  }
+
+  const fmtTemp = (cur, tgt) => {
+    if (cur == null) return {text: '–', cls: 'text-outline'};
+    const lag = tgt && Math.abs(cur - tgt) > 15 && p.gcode_state === 'RUNNING';
+    return {
+      text: `${Math.round(cur)}°${tgt ? ' / ' + Math.round(tgt) + '°' : ''}`,
+      cls: lag ? 'text-warning' : 'text-on-surface',
+    };
+  };
+  const noz = p.connected ? fmtTemp(p.nozzle_temp, p.nozzle_target) : {text: '–', cls: 'text-outline'};
+  $('tNozzle').textContent = noz.text;
+  $('tNozzle').className = `font-mono text-[19px] font-bold tabular-nums ${noz.cls}`;
+
+  const bed = p.connected ? fmtTemp(p.bed_temp, p.bed_target) : {text: '–', cls: 'text-outline'};
+  $('tBed').textContent = bed.text;
+  $('tBed').className = `font-mono text-[19px] font-bold tabular-nums ${bed.cls}`;
+
+  $('tFan').textContent = (p.connected && p.fan != null) ? `${p.fan}%` : '–';
+  $('tSpeed').textContent = (p.connected && p.speed_level) ? (SPEEDS[p.speed_level] || `Spd ${p.speed_level}`) : '–';
+
+  if (p.connected && p.wifi_signal) {
+    const dbm = parseInt(p.wifi_signal, 10);
+    const wifiCls = dbm <= -80 ? 'text-error' : dbm <= -70 ? 'text-warning' : 'text-primary';
+    $('tWifi').textContent = p.wifi_signal;
+    $('tWifi').className = `font-mono text-[14px] font-bold tabular-nums ${wifiCls}`;
+  } else {
+    $('tWifi').textContent = '–';
+    $('tWifi').className = 'font-mono text-[14px] font-bold text-outline tabular-nums';
+  }
+
+  if (p.last_report) {
+    const ago = Math.max(0, Math.round(state.now - p.last_report));
+    $('mqttSync').textContent = `MQTT · ${ago}s ago`;
+  } else {
+    $('mqttSync').textContent = p.connected ? 'Awaiting report' : 'Offline';
+  }
+
+  // Phone Capture Rig Telemetry
+  const age = d.at ? state.now - d.at : null;
+  const camState = $('phoneCamState');
+  const staleNote = $('phoneStaleNote');
+  if (age === null) {
+    camState.textContent = 'No status yet';
+    camState.className = 'font-label text-[12px] font-semibold text-outline';
+    staleNote.hidden = true;
+    $('pBattery').textContent = '–';
+    $('pTemp').textContent = '–';
+    $('pStorage').textContent = '–';
+    $('pPhotos').textContent = '–';
+  } else {
+    if (age > 180) {
+      staleNote.hidden = false;
+      staleNote.textContent = `Last status ${Math.round(age / 60)} min ago`;
+    } else {
+      staleNote.hidden = true;
+    }
+
+    if (d.camera_in_front === true) {
+      camState.textContent = 'Camera ready';
+      camState.className = 'font-label text-[12px] font-semibold text-primary';
+    } else if (d.camera_in_front === false) {
+      camState.textContent = 'Camera not in front';
+      camState.className = 'font-label text-[12px] font-semibold text-error';
+    } else {
+      camState.textContent = 'Connected';
+      camState.className = 'font-label text-[12px] font-semibold text-on-surface-variant';
+    }
+
+    if (d.battery != null) {
+      const low = !d.charging && d.battery < 20, crit = !d.charging && d.battery < 10;
+      const bCls = crit ? 'text-error' : low ? 'text-warning' : d.charging ? 'text-primary' : 'text-on-surface';
+      $('pBattery').className = `font-mono text-[16px] font-bold tabular-nums flex items-center gap-0.5 ${bCls}`;
+      $('pBattery').innerHTML = `<span>${Math.round(d.battery)}%</span>` +
+        (d.charging ? '<span class="material-symbols-outlined text-[15px]" aria-hidden="true">bolt</span>' : '');
+    } else if (d.charging === false) {
+      $('pBattery').className = 'font-mono text-[15px] font-bold text-warning';
+      $('pBattery').textContent = 'Battery';
+    } else {
+      $('pBattery').className = 'font-mono text-[16px] font-bold text-outline';
+      $('pBattery').textContent = '–';
+    }
+
+    const tempParts = [];
+    let tempCls = 'text-on-surface';
+    if (d.battery_temp != null) {
+      tempParts.push(`${d.battery_temp.toFixed(0)}°C`);
+      if (d.battery_temp >= 45) tempCls = 'text-error';
+      else if (d.battery_temp >= 40) tempCls = 'text-warning';
+    }
+    if (d.cpu_temp != null) {
+      tempParts.push(`CPU ${d.cpu_temp.toFixed(0)}°C`);
+      if (d.cpu_temp >= 80) tempCls = 'text-error';
+      else if (d.cpu_temp >= 65 && tempCls !== 'text-error') tempCls = 'text-warning';
+    }
+    $('pTemp').textContent = tempParts.length ? tempParts.join(' · ') : '–';
+    $('pTemp').className = `font-mono text-[14px] font-bold tabular-nums truncate ${tempParts.length ? tempCls : 'text-outline'}`;
+
+    if (d.storage_free_gb != null) {
+      const sCls = d.storage_free_gb < 2 ? 'text-error' : d.storage_free_gb < 5 ? 'text-warning' : 'text-on-surface';
+      $('pStorage').textContent = `${d.storage_free_gb} GB`;
+      $('pStorage').className = `font-mono text-[15px] font-bold tabular-nums ${sCls}`;
+    } else {
+      $('pStorage').textContent = '–';
+      $('pStorage').className = 'font-mono text-[15px] font-bold text-outline';
+    }
+
+    const pParts = [];
+    if (d.photos_on_phone != null) pParts.push(`${d.photos_on_phone} img`);
+    if (d.uptime_h != null) pParts.push(`up ${d.uptime_h < 48 ? d.uptime_h + 'h' : Math.round(d.uptime_h / 24) + 'd'}`);
+    $('pPhotos').textContent = pParts.length ? pParts.join(' · ') : '–';
+    $('pPhotos').className = `font-mono text-[13px] font-bold tabular-nums truncate ${pParts.length ? 'text-on-surface' : 'text-outline'}`;
+  }
+}
+
+function renderMatrix(j) {
+  const total = j.total_layers || 0;
+  const layerKeys = Object.keys(j.layers).map(Number);
+  const n = Math.max(total, j.current_layer || 0, ...layerKeys, 0);
+
+  const wrap = $('stripWrap');
+  const strip = $('strip');
+  if (n === 0) {
+    strip.style.gridTemplateColumns = '1fr';
+    strip.style.gridTemplateRows = '1fr';
+    strip.innerHTML = '<div class="flex items-center justify-center text-[13px] text-outline">No layers tracked yet.</div>';
+    $('legUploaded').textContent = '0';
+    $('legCaptured').textContent = '0';
+    $('legWaiting').textContent = '0';
+    $('legMissed').textContent = '0';
+    $('legPending').textContent = '0';
+    $('legLate').textContent = '0';
+    return;
+  }
+
+  // Compute optimal grid cols & rows to fit 100% of layers inside container without scrolling
+  const w = wrap.clientWidth || 720;
+  const h = wrap.clientHeight || 220;
+  const ratio = Math.max(1, w / Math.max(1, h));
+  const cols = Math.max(12, Math.ceil(Math.sqrt(n * ratio)));
+  const rows = Math.ceil(n / cols);
+  strip.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  strip.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+  strip.style.gap = n > 500 ? '2px' : '3px';
+
+  let cUp = 0, cCap = 0, cWait = 0, cMiss = 0, cPend = 0, cLate = 0;
+  let html = '';
+  for (let i = 1; i <= n; i++) {
+    const l = j.layers[i];
+    const s = l ? l.s : 'new';
+    const isLate = !!(l && l.late);
+    if (s === 'uploaded') cUp++;
+    else if (s === 'captured') cCap++;
+    else if (s === 'requested') cWait++;
+    else if (s === 'missed') cMiss++;
+    else cPend++;
+    if (isLate) cLate++;
+    html += `<div class="layer-cell ${s}${isLate ? ' late' : ''}"></div>`;
+  }
+  strip.innerHTML = html;
+
+  $('legUploaded').textContent = `Srv ${cUp}`;
+  $('legCaptured').textContent = `Phn ${cCap}`;
+  $('legWaiting').textContent = `Wait ${cWait}`;
+  $('legMissed').textContent = `Miss ${cMiss}`;
+  $('legPending').textContent = `Pend ${cPend}`;
+  $('legLate').textContent = `Recap ${cLate}`;
+}
+
+function renderHealthAndMaintenance() {
+  const p = state.printer, j = state.job;
+  const issues = [];
+
+  if (p.print_error) {
+    issues.push({code: `ERR_${p.print_error}`, title: `Printer error code ${p.print_error}`, severity: 'error'});
+  }
+  if (p.hms && p.hms.length) {
+    for (const code of p.hms) {
+      issues.push({code: `HMS_${code}`, title: `HMS warning (${code})`, severity: 'warning'});
+    }
+  }
+  if (j && j.camera_alert && j.status === 'printing') {
+    issues.push({code: 'CAM_STALL', title: `Phone stalled since L${j.camera_alert.since_layer} (${j.miss_streak} missed)`, severity: 'warning'});
+  }
+  if (j && j.failure && j.failure.alert) {
+    const fa = j.failure.alert;
+    issues.push({code: 'FAIL_DETECT', title: `Suspected failure at L${fa.layer ?? '?'} (${Math.round(fa.score * 100)}%)`, severity: 'error'});
+  }
+
+  const count = issues.length;
+  $('maintJobCount').textContent = `${state.jobs.length} prints`;
+  $('maintActiveIcon').textContent = count > 0 ? 'warning' : 'verified';
+  $('maintActiveIcon').className = `material-symbols-outlined text-[18px] ${count > 0 ? 'text-warning' : 'text-primary'}`;
+  $('maintIssuesPill').textContent = `${count} active`;
+  $('maintIssuesPill').className = count > 0
+    ? 'px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-[11px] font-semibold tabular-nums'
+    : 'px-2 py-0.5 rounded-full bg-surface-container-high text-primary font-label text-[11px] font-semibold tabular-nums';
+
+  if (count === 0) {
+    $('maintIssuesList').innerHTML = `
+      <div class="bg-surface-container rounded-sm px-3 py-2 flex items-center gap-2 text-primary">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+        <span class="text-[12px] text-on-surface">All monitored systems nominal.</span>
+      </div>`;
+  } else {
+    $('maintIssuesList').innerHTML = issues.slice(0, 3).map(item => `
+      <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex items-center gap-2 min-w-0">
+        <span class="px-1.5 py-0.5 rounded-xs ${item.severity === 'error' ? 'bg-error-container text-on-error-container' : 'bg-warning-container text-on-warning-container'} font-mono text-[10px] shrink-0">${escapeHtml(item.code)}</span>
+        <span class="text-[12px] text-on-surface truncate">${escapeHtml(item.title)}</span>
+      </div>`).join('');
+  }
+
+  // Preventive Maintenance Schedule
+  const maintItems = loadMaint();
+  const totalJobs = state.jobs.length;
+  let dueCount = 0;
+  $('maintSchedule').innerHTML = maintItems.map(item => {
+    const used = Math.max(0, totalJobs - (item.serviced_at_jobs || 0));
+    const ratio = Math.min(100, Math.round((used / item.interval_jobs) * 100));
+    const remaining = Math.max(0, item.interval_jobs - used);
+    const dueSoon = ratio >= 80;
+    if (dueSoon) dueCount++;
+    const statusPill = remaining === 0
+      ? '<span class="px-1.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label text-[10px] font-semibold">Due</span>'
+      : dueSoon
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-[10px] font-semibold tabular-nums">In ${remaining}</span>`
+        : '<span class="font-label text-[11px] text-primary font-semibold">OK</span>';
+    return `
+      <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[12px] text-on-surface font-medium truncate">${escapeHtml(item.name)}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-mono text-[11px] text-on-surface-variant tabular-nums">${used}/${item.interval_jobs}</span>
+            ${statusPill}
+          </div>
+        </div>
+        <div class="w-full h-1 rounded-full bg-surface-container-highest overflow-hidden">
+          <div class="h-full ${dueSoon ? 'bg-warning' : 'bg-primary'} rounded-full" style="width: ${ratio}%"></div>
+        </div>
+      </div>`;
+  }).join('');
+
+  $('maintDueBadge').textContent = dueCount > 0 ? `${dueCount} due soon` : 'All OK';
+  $('maintDueBadge').className = `font-mono text-[11px] tabular-nums ${dueCount > 0 ? 'text-warning font-bold' : 'text-primary'}`;
+}
+
+function renderConfigPills() {
+  const s = state.settings || {};
+  const items = [
+    {k: 'Batch Size', v: s.batch_size ?? '–'},
+    {k: 'Per Layer', v: `${s.samples_per_layer ?? 1} img`},
+    {k: 'Delay', v: `${s.capture_delay ?? 0}s`},
+    {k: 'Ack Mode', v: s.ack_mode ?? 'auto'},
+    {k: 'Auto-Render', v: s.auto_render ? `${s.render_fps ?? 24} fps` : 'off'},
+    {k: 'Fail Guard', v: s.failure_detection ? (s.failure_action || 'alert') : 'off'},
+  ];
+  $('configPills').innerHTML = items.map(x => `
+    <div class="bg-surface-container rounded-sm px-2.5 py-1.5 flex flex-col">
+      <dt class="font-label text-[10px] uppercase text-on-surface-variant">${escapeHtml(x.k)}</dt>
+      <dd class="font-mono text-[12.5px] font-bold text-on-surface truncate">${escapeHtml(x.v)}</dd>
+    </div>`).join('');
+}
+
+function render() {
+  const p = state.printer, j = state.job;
+
+  // Inline status chips
+  $('printerDot').className = 'w-2 h-2 rounded-full shrink-0 ' + (p.connected ? 'bg-primary' : 'bg-error');
+  $('printerBadge').className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ' +
+    (p.connected ? 'bg-surface-container-high text-primary' : 'bg-error-container text-on-error-container');
+  $('printerText').textContent = p.connected ? `Printer ${(p.gcode_state || 'idle').toLowerCase()}` : 'Printer offline';
+
+  const ph = state.phone;
+  $('phoneDot').className = 'w-2 h-2 rounded-full shrink-0 ' + (ph.ok === null ? 'bg-outline' : ph.ok ? 'bg-primary' : 'bg-error');
+  $('phoneBadge').className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ' +
+    (ph.ok === false ? 'bg-error-container text-on-error-container' : 'bg-surface-container-high text-on-surface-variant');
+  $('phoneText').textContent = ph.ok === null
+    ? 'Phone: waiting'
+    : ph.ok
+      ? `Phone ok${state.ack_mode_active ? ' · acks' : ''}`
+      : 'Phone: ' + (ph.last_error || 'error');
+
+  renderDevices();
+  renderHealthAndMaintenance();
+  renderConfigPills();
+  $('camCard').hidden = !state.camera;
+
+  // Live Activity Log (DevTools-style: 1 row per operation, newest first, up to 14 items)
+  const parseActivity = e => {
+    const msg = String(e.msg || '');
+    const lvl = e.level || 'info';
+    const jk = e.job || '';
+    let m;
+    if ((m = msg.match(/^Layer (\d+) -> phone( \(retry\))?: (.*)$/i))) {
+      const [, n, retry, info] = m;
+      if (lvl !== 'info') return {key: `${jk}:L${n}`, tag: `L${n}`, badge: 'FAIL', tone: 'err', detail: info || 'request failed'};
+      return {key: `${jk}:L${n}`, tag: `L${n}`, badge: retry ? 'RETRY' : 'REQ', tone: 'warn', detail: retry ? 'retrying...' : 'requesting...'};
+    }
+    if ((m = msg.match(/^Layer (\d+) captured(?:\s*\(([^)]+)\))?$/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'CAPT', tone: 'ok', detail: m[2] || 'captured'};
+    }
+    if ((m = msg.match(/^No photo for layer (\d+) after (\d+s); capturing again$/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'RETRY', tone: 'warn', detail: `timeout (${m[2]}), retrying...`};
+    }
+    if ((m = msg.match(/^Layer (\d+): phone saved no new photo/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'FAIL', tone: 'err', detail: 'no new photo'};
+    }
+    if ((m = msg.match(/^Layer (\d+) missed after (\d+) attempts?$/i))) {
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'MISS', tone: 'err', detail: `missed (${m[2]} tries)`};
+    }
+    if ((m = msg.match(/^Photos are arriving again \(layer (\d+)\)$/i))) {
+      return {key: null, tag: `L${m[1]}`, badge: 'OK', tone: 'ok', detail: 'photos resumed'};
+    }
+    if ((m = msg.match(/^Tracking from layer (\d+)$/i))) {
+      return {key: null, tag: `L${m[1]}`, badge: 'SYNC', tone: 'muted', detail: 'tracking'};
+    }
+    if ((m = msg.match(/^Asked phone for batch (\d+) \(([^,]+),\s*([^)]+)\)$/i))) {
+      const [, id, qty, reason] = m;
+      const r = reason.trim().toLowerCase();
+      const rShort = r === 'batch size' ? 'BS' : r === 'final' ? 'FIN' : r === 'manual' ? 'MAN' : r.slice(0, 4).toUpperCase();
+      return {key: `${jk}:B${id}`, tag: `B${id}`, badge: 'REQ', tone: 'warn', detail: `requesting ${qty.trim()} (${rShort})...`};
+    }
+    if ((m = msg.match(/^Received (\d+) photos(?: \(batch (\d+)\))?$/i))) {
+      const [, qty, id] = m;
+      return {key: id ? `${jk}:B${id}` : null, tag: id ? `B${id}` : 'UPL', badge: 'RCVD', tone: 'ok', detail: `${qty} photos`};
+    }
+    if ((m = msg.match(/^Batch (\d+) request failed: (.*)$/i))) {
+      return {key: `${jk}:B${m[1]}`, tag: `B${m[1]}`, badge: 'FAIL', tone: 'err', detail: m[2] || 'request failed'};
+    }
+    if ((m = msg.match(/^Batch (\d+) timed out$/i))) {
+      return {key: `${jk}:B${m[1]}`, tag: `B${m[1]}`, badge: 'FAIL', tone: 'err', detail: 'timed out'};
+    }
+    if ((m = msg.match(/^Asked the phone to delete (\d+) photos \(([^)]+)\)$/i))) {
+      return {key: `${jk}:DEL`, startNew: true, tag: 'DEL', badge: 'REQ', tone: 'warn', detail: `deleting ${m[1]}...`};
+    }
+    if ((m = msg.match(/^Phone deleted (\d+) photos(?:,\s*(\d+) could not be deleted)?$/i))) {
+      const [, del, left] = m;
+      return {key: `${jk}:DEL`, tag: 'DEL', badge: left ? 'WARN' : 'DONE', tone: left ? 'warn' : 'ok', detail: left ? `${del} deleted, ${left} left` : `${del} deleted`};
+    }
+    if ((m = msg.match(/^Phone cleanup failed: (.*)$/i))) {
+      return {key: `${jk}:DEL`, tag: 'DEL', badge: 'FAIL', tone: 'err', detail: m[1] || 'cleanup failed'};
+    }
+    if (/^All photos are in; rendering the video$/i.test(msg)) {
+      return {key: `${jk}:VID`, tag: 'VID', badge: 'RUN', tone: 'warn', detail: 'rendering...'};
+    }
+    if ((m = msg.match(/^New print: (.*)$/i))) {
+      return {key: null, tag: 'JOB', badge: 'START', tone: 'ok', detail: m[1]};
+    }
+    if ((m = msg.match(/^Resumed print after interruption at layer (\d+): (.*)$/i))) {
+      return {key: null, tag: `L${m[1]}`, badge: 'RESUM', tone: 'warn', detail: m[2]};
+    }
+    if ((m = msg.match(/^Print (\w+): (.*)$/i))) {
+      const [, st, name] = m;
+      const s = st.toLowerCase();
+      const tone = s === 'finished' ? 'ok' : (s === 'failed' || s === 'cancelled') ? 'err' : 'muted';
+      const badge = s === 'finished' ? 'DONE' : s === 'failed' ? 'FAIL' : s === 'cancelled' ? 'STOP' : st.slice(0, 4).toUpperCase();
+      return {key: null, tag: 'JOB', badge, tone, detail: name};
+    }
+    if ((m = msg.match(/^Print may have failed \(photo ([^,]+),\s*change ([^)]+)\)$/i))) {
+      return {key: null, tag: 'MON', badge: 'FAIL', tone: 'err', detail: `${m[1]} (${m[2]})`};
+    }
+    if (/^Printer paused because of the failure alert$/i.test(msg)) {
+      return {key: null, tag: 'MON', badge: 'PAUSE', tone: 'warn', detail: 'printer paused'};
+    }
+    const compact = msg.replace(/\blayer\s+(\d+)\b/gi, 'L$1');
+    const tone = lvl === 'error' ? 'err' : lvl === 'warn' ? 'warn' : 'muted';
+    const badge = lvl === 'error' ? 'ERR' : lvl === 'warn' ? 'WARN' : 'INFO';
+    return {key: null, tag: '', badge, tone, detail: compact};
+  };
+  const actRows = [];
+  const actByKey = new Map();
+  for (const e of state.events || []) {
+    const p = parseActivity(e);
+    if (p.key && !p.startNew && actByKey.has(p.key)) {
+      const prev = actByKey.get(p.key);
+      const idx = actRows.indexOf(prev);
+      const updated = {...p, t: e.t, raw: prev.raw + '\n' + (e.msg || '')};
+      if (idx >= 0) actRows.splice(idx, 1);
+      actRows.push(updated);
+      actByKey.set(p.key, updated);
+    } else {
+      const row = {...p, t: e.t, raw: e.msg || ''};
+      actRows.push(row);
+      if (p.key) actByKey.set(p.key, row);
+    }
+  }
+  const badgeToneCls = {
+    ok: 'bg-primary text-on-primary',
+    warn: 'bg-warning text-on-warning',
+    err: 'bg-error-container text-on-error-container',
+    muted: 'bg-surface-container-highest text-on-surface-variant',
+  };
+  const detailToneCls = {
+    ok: 'text-on-surface',
+    warn: 'text-warning',
+    err: 'text-error',
+    muted: 'text-on-surface-variant',
+  };
+  $('log').innerHTML = actRows.slice(-14).reverse().map(r => {
+    const tagHtml = r.tag
+      ? `<span class="inline-block px-1.5 py-[2px] rounded-[2px] border border-outline-variant bg-surface-container-high text-on-surface-variant font-bold text-[10px] leading-none tracking-wider shrink-0">${escapeHtml(r.tag)}</span>`
+      : '';
+    const badgeHtml = `<span class="inline-block px-1.5 py-[2px] rounded-[2px] font-bold text-[10px] leading-none tracking-wider shrink-0 ${badgeToneCls[r.tone] || badgeToneCls.muted}">${escapeHtml(r.badge)}</span>`;
+    return `<div title="${escapeHtml(r.raw)}" class="flex items-center gap-1.5 py-0.5 border-b border-outline-variant/25 last:border-b-0 min-w-0">
+      <span class="text-outline tabular-nums shrink-0">${fmtTime(r.t)}</span>
+      ${tagHtml}
+      ${badgeHtml}
+      <span class="${detailToneCls[r.tone] || detailToneCls.muted} truncate min-w-0">${escapeHtml(r.detail)}</span>
+    </div>`;
+  }).join('') || '<p class="text-[12px] text-outline">No activity yet.</p>';
+
+  if (!j) {
+    $('jobName').textContent = 'Waiting for print…';
+    $('jobStatusPill').textContent = 'Idle';
+    $('jobStatusPill').className = 'shrink-0 px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-[11px] font-semibold uppercase tracking-wide';
+    $('heroPct').textContent = '–%';
+    $('sLayers').textContent = '–';
+    $('sLayersTotal').textContent = '';
+    $('sEta').textContent = '–';
+    $('bLayers').style.width = '0%';
+    $('sCaptured').textContent = '–';
+    $('sCapturedTotal').textContent = '';
+    $('sCapturedSub').textContent = '–';
+    $('bCaptured').style.width = '0%';
+    $('sUploaded').textContent = '–';
+    $('sUploadedTotal').textContent = '';
+    $('sUploadedSub').textContent = '–';
+    $('bUploaded').style.width = '0%';
+    $('sMissed').textContent = '–';
+    $('sMissedSub').textContent = '–';
+    $('batchesCount').textContent = '0';
+    $('batches').innerHTML = '<tr><td colspan="5" class="py-2 text-outline">No batches yet</td></tr>';
+    $('btnCapture').disabled = true;
+    $('btnFlush').disabled = true;
+    $('dlNote').textContent = 'Waiting for a print.';
+    $('renderBadge').textContent = 'Standby';
+    $('alert').hidden = true;
+    $('camAlert').hidden = true;
+    return;
+  }
+
+  // Job Header
+  $('jobName').textContent = j.name;
+  const isPrinting = j.status === 'printing';
+  const statusCls = isPrinting
+    ? 'bg-primary text-on-primary'
+    : j.status === 'finished'
+      ? 'bg-surface-container-high text-primary'
+      : j.status === 'failed'
+        ? 'bg-error-container text-on-error-container'
+        : 'bg-surface-container-high text-on-surface-variant';
+  $('jobStatusPill').textContent = j.status;
+  $('jobStatusPill').className = `shrink-0 px-2 py-0.5 rounded-full font-label text-[11px] font-semibold uppercase tracking-wide ${statusCls}`;
+
+  // Hero Progress & KPIs
+  const total = j.total_layers || 0;
+  const layerPct = total ? Math.round(pct(j.completed_layers, total)) : (p.percent ?? 0);
+  const shownPct = isPrinting && p.percent != null ? p.percent : layerPct;
+  $('heroPct').textContent = `${shownPct}%`;
+  $('sLayers').textContent = j.completed_layers;
+  $('sLayersTotal').textContent = total ? `/ ${total}` : '';
+  $('bLayers').style.width = pct(j.completed_layers, total) + '%';
+
+  if (isPrinting && p.remaining_min != null) {
+    const hrs = Math.floor(p.remaining_min / 60);
+    const mins = p.remaining_min % 60;
+    $('sEta').textContent = hrs > 0 ? `${hrs}h ${mins}m` : `${mins} min`;
+  } else {
+    $('sEta').textContent = j.status.charAt(0).toUpperCase() + j.status.slice(1);
+  }
+
+  $('sCaptured').textContent = j.captured_layers;
+  $('sCapturedTotal').textContent = `/ ${j.completed_layers}`;
+  $('sCapturedSub').textContent = j.waiting_layers
+    ? `${j.waiting_layers} waiting`
+    : (j.acks ? 'Confirmed' : 'Sent (no ack)');
+  $('bCaptured').style.width = pct(j.captured_layers, j.completed_layers) + '%';
+
+  $('sUploaded').textContent = j.photos_uploaded;
+  $('sUploadedTotal').textContent = `/ ${j.photos_captured}`;
+  const inflight = j.batches.find(b => b.status === 'requested');
+  $('sUploadedSub').textContent = inflight
+    ? `Batch #${inflight.id} in flight`
+    : `${j.pending_upload} queued`;
+  $('bUploaded').style.width = pct(j.photos_uploaded, j.photos_captured) + '%';
+
+  $('sMissed').textContent = j.missed_layers;
+  $('missedIcon').textContent = j.missed_layers > 0 ? 'warning' : 'check_circle';
+  $('missedIcon').className = `material-symbols-outlined text-[16px] ${j.missed_layers > 0 ? 'text-secondary' : 'text-primary'}`;
+  const late = Object.values(j.layers).filter(l => l.late).length;
+  $('sMissedSub').textContent = `${late} re-captured`;
+
+  // Layer Matrix
+  renderMatrix(j);
+
+  // Latest Phone Photo
+  $('latestPhotoMeta').textContent = j.image_count ? `${j.image_count} synced` : '';
+  if (j.image_count && lastPreview !== j.id + ':' + j.image_count) {
+    lastPreview = j.id + ':' + j.image_count;
+    $('previewWrap').innerHTML = `<img alt="Latest phone photo" src="/api/jobs/${j.id}/latest.jpg?n=${j.image_count}" class="w-full h-full object-contain bg-surface-container-lowest block">`;
+  } else if (!j.image_count) {
+    lastPreview = null;
+    $('previewWrap').innerHTML = `
+      <div class="flex flex-col items-center justify-center gap-1.5 text-on-surface-variant">
+        <span class="material-symbols-outlined text-[28px] text-outline" aria-hidden="true">photo_library</span>
+        <span class="text-[13px]">No photos on the server yet</span>
+      </div>`;
+  }
+
+  // Timelapse & Render Status
+  const done = ended(j.status);
+  const r = j.render || {};
+  $('renderBarWrap').hidden = r.status !== 'running';
+  $('renderBar').style.width = ((r.progress || 0) * 100) + '%';
+
+  let rBadge = 'Standby', rBadgeCls = 'bg-surface-container-high text-on-surface-variant';
+  let note = '';
+  if (!done) {
+    rBadge = 'Recording';
+    rBadgeCls = 'bg-surface-container-high text-primary';
+    note = `${j.image_count} frames synced · renders when print ends`;
+  } else if (r.status === 'running') {
+    const rp = Math.round((r.progress || 0) * 100);
+    rBadge = `Rendering ${rp}%`;
+    rBadgeCls = 'bg-warning-container text-on-warning-container';
+    note = `Rendering: ${r.message || ''} (${rp}%)`;
+  } else if (r.status === 'done') {
+    rBadge = 'Video Ready';
+    rBadgeCls = 'bg-primary text-on-primary';
+    note = `${j.image_count} photos synced · final.mp4 rendered`;
+  } else if (r.status === 'error') {
+    rBadge = 'Render Error';
+    rBadgeCls = 'bg-error-container text-on-error-container';
+    note = 'Render failed: ' + (r.message || '');
+  } else if (!j.final_upload_done && j.pending_upload) {
+    rBadge = 'Syncing';
+    rBadgeCls = 'bg-warning-container text-on-warning-container';
+    note = `Collecting ${j.pending_upload} photos from phone…`;
+  } else {
+    note = `${j.image_count} photos synced on server.`;
+  }
+  $('renderBadge').textContent = rBadge;
+  $('renderBadge').className = `px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold ${rBadgeCls}`;
+  $('dlNote').textContent = note;
+
+  const pc = j.phone_cleanup;
+  $('cleanNote').textContent = !pc ? ''
+    : pc.status === 'done' ? `Phone cleanup: ${pc.deleted} photos deleted.`
+    : pc.status === 'failed' ? `Phone cleanup failed: ${pc.error || ''}`
+    : `Phone cleanup: deleting ${pc.requested} photos…`;
+
+  // Alerts (auto-hide banner after 30s on kiosk; Machine Health still shows active issues)
+  const nowMs = Date.now();
+  const fa = j.failure && j.failure.alert;
+  if (fa) {
+    const fKey = `${j.id}:${fa.layer ?? ''}:${Math.round((fa.score || 0) * 100)}`;
+    if (alertShownAt.failKey !== fKey) {
+      alertShownAt.failKey = fKey;
+      alertShownAt.failAt = nowMs;
+    }
+    const rem = Math.ceil((ALERT_TTL_MS - (nowMs - alertShownAt.failAt)) / 1000);
+    if (rem > 0) {
+      $('alert').hidden = false;
+      $('alertText').textContent = `Lasting change at layer ${fa.layer ?? '?'} (${Math.round(fa.score * 100)}% of bed). ${fa.action === 'pause' ? 'Printer paused.' : 'Check printer.'}`;
+      $('alertTimer').textContent = `${rem}s`;
+      const src = `/api/jobs/${j.id}/latest.jpg?w=400&n=${j.image_count}`;
+      if ($('alertImg').getAttribute('src') !== src) $('alertImg').src = src;
+    } else {
+      $('alert').hidden = true;
+    }
+  } else {
+    alertShownAt.failKey = null;
+    $('alert').hidden = true;
+  }
+
+  const ca = j.camera_alert && j.status === 'printing' ? j.camera_alert : null;
+  if (ca) {
+    const cKey = `${j.id}:${ca.since_layer ?? ''}`;
+    if (alertShownAt.camKey !== cKey) {
+      alertShownAt.camKey = cKey;
+      alertShownAt.camAt = nowMs;
+    }
+    const rem = Math.ceil((ALERT_TTL_MS - (nowMs - alertShownAt.camAt)) / 1000);
+    if (rem > 0) {
+      $('camAlert').hidden = false;
+      $('camAlertText').textContent = `No photo since layer ${ca.since_layer} (${j.miss_streak} layers). Bring Open Camera to front and keep screen awake.`;
+      $('camAlertTimer').textContent = `${rem}s`;
+    } else {
+      $('camAlert').hidden = true;
+    }
+  } else {
+    alertShownAt.camKey = null;
+    $('camAlert').hidden = true;
+  }
+
+  // Quick Buttons
+  $('btnCapture').disabled = done;
+  $('btnFlush').disabled = !!inflight;
+
+  // Recent Batches (latest 5)
+  $('batchesCount').textContent = String(j.batches.length);
+  const triggerBadge = reason => {
+    const r = String(reason || '').toLowerCase();
+    const label = r === 'batch size' ? 'BS' : r === 'final' ? 'FIN' : r === 'manual' ? 'MAN' : (r.slice(0, 4).toUpperCase() || '?');
+    return `<span title="${escapeHtml(reason || '')}" class="inline-block px-1.5 py-[2px] rounded-[2px] border border-outline-variant bg-surface-container-high text-on-surface-variant font-bold text-[10px] leading-none tracking-wider">${escapeHtml(label)}</span>`;
+  };
+  const statusBadge = (status, error) => {
+    const s = String(status || '').toLowerCase();
+    const [label, cls] = s === 'received'
+      ? ['RCVD', 'bg-primary text-on-primary']
+      : s === 'failed'
+        ? ['FAIL', 'bg-error-container text-on-error-container']
+        : ['REQ', 'bg-warning text-on-warning'];
+    const tip = error ? `${status} – ${error}` : (status || '');
+    return `<span title="${escapeHtml(tip)}" class="inline-block px-1.5 py-[2px] rounded-[2px] font-bold text-[10px] leading-none tracking-wider ${cls}">${label}</span>`;
+  };
+  $('batches').innerHTML = j.batches.slice(-5).reverse().map(b => {
+    return `<tr class="border-b border-outline-variant/25 last:border-b-0">
+      <td class="py-1 pr-2 text-on-surface tabular-nums">${b.id}</td>
+      <td class="py-1 pr-2">${triggerBadge(b.reason)}</td>
+      <td class="py-1 pr-2 text-on-surface tabular-nums">${b.status === 'received' ? b.received : (b.files.length || 'new')}</td>
+      <td class="py-1 pr-2">${statusBadge(b.status, b.error)}</td>
+      <td class="py-1 text-right text-outline tabular-nums">${fmtTime(b.requested_at)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="py-2 text-outline">No batches yet</td></tr>';
+}
+
+// ---- Actions
+async function act(fn, ok) {
+  try {
+    await fn();
+    $('actNote').textContent = ok;
+    $('actNote').className = 'text-[11px] text-primary truncate empty:hidden';
+  } catch (e) {
+    $('actNote').textContent = e.message;
+    $('actNote').className = 'text-[11px] text-error truncate empty:hidden';
+  }
+  setTimeout(() => $('actNote').textContent = '', 3500);
+  refresh();
+}
+$('btnCapture').onclick = () => { if (state && state.job) act(() => api('/api/capture', {method: 'POST'}), 'Capture sent.'); };
+$('btnFlush').onclick = () => { if (state && state.job) act(() => api(`/api/jobs/${state.job.id}/flush`, {method: 'POST'}), 'Upload requested.'); };
+$('btnRefreshPrinter').onclick = () => act(() => api('/api/printer/refresh', {method: 'POST'}), 'Telemetry refresh requested.');
+
+// ---- Live Printer Camera
+const cam = {on: localStorage.getItem('cam') !== 'off', seq: 0, shownAt: 0, running: false, url: null};
+$('btnCam').onclick = () => {
+  cam.on = !cam.on;
+  localStorage.setItem('cam', cam.on ? 'on' : 'off');
+  camLoop();
+  camUi();
+};
+function camUi(msg) {
+  $('btnCamLabel').textContent = cam.on ? 'Pause' : 'Show';
+  $('btnCamIcon').textContent = cam.on ? 'pause' : 'play_arrow';
+  if (!cam.on) {
+    $('camNote').textContent = 'Paused';
+    $('camNote').className = 'font-mono text-[12px] text-outline tabular-nums';
+    $('camImg').hidden = true;
+    $('camOff').hidden = false;
+    $('camOff').textContent = 'Paused';
+    return;
+  }
+  $('camNote').className = 'font-mono text-[12px] text-primary tabular-nums';
+  if (msg !== undefined) $('camNote').textContent = msg;
+}
+async function camLoop() {
+  if (cam.running) return;
+  cam.running = true;
+  try {
+    while (cam.on && !document.hidden && state && state.camera) {
+      try {
+        const r = await fetch(`/api/printer/camera.jpg?after=${cam.seq}`, {cache: 'no-store'});
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+        const seq = parseInt(r.headers.get('X-Frame') || '0', 10);
+        if (seq !== cam.seq) {
+          cam.seq = seq;
+          cam.shownAt = Date.now() / 1000 - parseFloat(r.headers.get('X-Frame-Age') || '0');
+          const url = URL.createObjectURL(await r.blob());
+          $('camImg').src = url;
+          if (cam.url) URL.revokeObjectURL(cam.url);
+          cam.url = url;
+          $('camImg').hidden = false;
+          $('camOff').hidden = true;
+        }
+      } catch (e) {
+        $('camImg').hidden = true;
+        $('camOff').hidden = false;
+        $('camOff').textContent = `No printer camera frame (${e.message})`;
+        await new Promise(res => setTimeout(res, 5000));
+      }
+    }
+  } finally {
+    cam.running = false;
+  }
+}
+setInterval(() => {
+  const has = !!(state && state.camera);
+  $('camCard').hidden = !has;
+  if (!has || !cam.on) { camUi(); return; }
+  camUi(cam.shownAt ? `Live · ${Math.max(0, Math.round(Date.now() / 1000 - cam.shownAt))}s ago` : 'Connecting…');
+  camLoop();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) camLoop(); });
+window.addEventListener('resize', () => { if (state && state.job) renderMatrix(state.job); });
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

@@ -91,7 +91,11 @@ def _run(tracker, job, images, opts):
                 job["render"].update(status="error", message="\n".join(tail[-6:]) or f"exit {code}")
             tracker._mark(job)
         if cleanup:
-            tracker.cleanup_phone(job)
+            try:
+                tracker.cleanup_phone(job)
+            except Exception as ex:
+                log.exception("phone cleanup after render failed")
+                tracker.event(f"Phone cleanup failed: {ex}", "warn", job)
     except Exception as ex:
         log.exception("render failed")
         with tracker.lock:

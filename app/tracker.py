@@ -42,6 +42,15 @@ def safe_name(name: str) -> str:
     return SAFE_NAME.sub("_", name)[:120]
 
 
+def _norm_name(name: str | None) -> str:
+    """Normalize print name so power-loss recovery names (which may add .3mf/.gcode) match."""
+    s = Path(str(name or "").replace("\\", "/")).name.strip().lower()
+    for ext in (".gcode.3mf", ".3mf", ".gcode"):
+        if s.endswith(ext):
+            s = s[: -len(ext)]
+    return re.sub(r"\s+", " ", s).strip()
+
+
 class Tracker:
     def __init__(self, data_dir: Path, settings, phone):
         self.data_dir = data_dir
@@ -119,7 +128,12 @@ class Tracker:
     def _new_job(self, key, name, file):
         stamp = time.strftime("%Y%m%d-%H%M%S")
         slug = safe_name(name or file or "print").rsplit(".", 1)[0][:40] or "print"
-        job_id = f"{stamp}_{slug}"
+        base = f"{stamp}_{slug}"
+        job_id = base
+        n = 2
+        while job_id in self.jobs:
+            job_id = f"{base}_{n}"
+            n += 1
         job = {
             "id": job_id, "key": key, "name": name or file or "print", "file": file,
             "started_at": time.time(), "ended_at": None, "status": "printing",
@@ -135,6 +149,51 @@ class Tracker:
         self.jobs[job_id] = job
         self._mark(job)
         self.event(f"New print: {job['name']}", job=job)
+        return job
+
+    def _same_print(self, job, name, file, total_layers, layer=None):
+        a = _norm_name(job.get("name") or job.get("file"))
+        b = _norm_name(name or file)
+        if not a or a != b:
+            return False
+        if job.get("total_layers") and total_layers and job["total_layers"] != total_layers:
+            return False
+        if layer is None or layer < 2:
+            return False
+        if job.get("last_layer"):
+            # Must be continuing mid-print (allow up to 5 layers overlap for power-loss recovery)
+            if layer < max(2, job["last_layer"] - 5):
+                return False
+        return True
+
+    def _find_resumable_job(self, name, file, total_layers, layer, exclude_id=None):
+        """Find a recently stopped/failed job that matches a mid-print power-loss recovery."""
+        if layer is None or layer < 2:
+            return None
+        now = time.time()
+        candidates = sorted(self.jobs.values(), key=lambda j: -j["started_at"])
+        for j in candidates:
+            if j["id"] == exclude_id or j["status"] not in ("stopped", "failed"):
+                continue
+            ref_time = j.get("ended_at") or j["started_at"]
+            if now - ref_time > 48 * 3600:
+                continue
+            if not j.get("last_layer"):
+                continue
+            if self._same_print(j, name, file, total_layers, layer):
+                return j
+        return None
+
+    def _resume_job(self, job, key, status, layer):
+        job["key"] = key
+        job["status"] = status
+        job["ended_at"] = None
+        job["final_upload_done"] = False
+        job["render"] = {"status": "idle"}
+        if job.get("last_layer") and layer is not None and layer < job["last_layer"]:
+            job["last_layer"] = layer
+        self._mark(job)
+        self.event(f"Resumed print after interruption at layer {layer}: {job['name']}", job=job)
         return job
 
     def end_job(self, job, status, final_capture=False):
@@ -164,11 +223,13 @@ class Tracker:
         with self.lock:
             p = self.printer
             p["last_report"] = time.time()
+            fresh_layer = "layer_num" in data
+            fresh_total = "total_layer_num" in data
             if "gcode_state" in data:
                 p["gcode_state"] = data["gcode_state"]
-            if "layer_num" in data:
+            if fresh_layer:
                 p["layer"] = data["layer_num"]
-            if "total_layer_num" in data:
+            if fresh_total:
                 p["total_layers"] = data["total_layer_num"]
             if "mc_percent" in data:
                 p["percent"] = data["mc_percent"]
@@ -200,15 +261,49 @@ class Tracker:
             job = self.active_job()
 
             if state in ACTIVE_STATES:
-                if job and job["key"] != key and p["name"]:
-                    # a different print started without us seeing the old one end
-                    self.end_job(job, "stopped")
-                    job = None
-                if job is None:
-                    job = self._new_job(key, p["name"], p["file"])
-                if p["total_layers"]:
-                    job["total_layers"] = p["total_layers"]
                 status = "paused" if state == "PAUSE" else "printing"
+                running_layer = p["layer"] if (state == "RUNNING" and fresh_layer) else None
+                if job and job["key"] != key and p["name"]:
+                    if self._same_print(job, p["name"], p["file"], p["total_layers"], running_layer):
+                        # Power-loss recovery often resets task_id to '0' and appends '.3mf' to name
+                        job["key"] = key
+                        self._mark(job)
+                    else:
+                        # a different print started without us seeing the old one end
+                        self.end_job(job, "stopped")
+                        job = None
+                elif job and state == "RUNNING":
+                    # Even if key matches (e.g. re-printing same file), a layer reset to <=1 or
+                    # a different total_layers means a brand-new print started.
+                    layer_reset = (fresh_layer and p["layer"] is not None and p["layer"] <= 1
+                                   and (job.get("last_layer") or 0) >= 5)
+                    total_changed = (fresh_total and p["total_layers"] and job.get("total_layers")
+                                     and p["total_layers"] != job["total_layers"] and bool(job["layers"]))
+                    if layer_reset or total_changed:
+                        self.end_job(job, "stopped")
+                        job = None
+                if job is None:
+                    resumed = (self._find_resumable_job(p["name"], p["file"], p["total_layers"], running_layer)
+                               if running_layer is not None else None)
+                    if resumed is not None:
+                        job = self._resume_job(resumed, key, status, running_layer)
+                    else:
+                        job = self._new_job(key, p["name"], p["file"])
+                elif (not job["layers"] and not job["files"] and job["capture_count"] == 0
+                      and running_layer is not None and running_layer >= 2):
+                    # PREPARE with layer=0 may have created an empty placeholder before RUNNING reported mid-print layer
+                    resumed = self._find_resumable_job(p["name"], p["file"], p["total_layers"], running_layer,
+                                                       exclude_id=job["id"])
+                    if resumed is not None:
+                        old_id = job["id"]
+                        self.jobs.pop(old_id, None)
+                        self.dirty.discard(old_id)
+                        shutil.rmtree(self.job_dir(old_id), ignore_errors=True)
+                        job = self._resume_job(resumed, key, status, running_layer)
+                if fresh_total and p["total_layers"]:
+                    job["total_layers"] = p["total_layers"]
+                elif not job.get("total_layers") and p["total_layers"] and state == "RUNNING":
+                    job["total_layers"] = p["total_layers"]
                 if job["status"] != status:
                     job["status"] = status
                     self._mark(job)
@@ -218,8 +313,12 @@ class Tracker:
                 if p["layer"] is not None and state == "FINISH":
                     self._on_layer(job, p["layer"], capture=False)
                 self.end_job(job, END_STATES[state], final_capture=(state == "FINISH"))
+                p["layer"] = None
+                p["total_layers"] = None
             elif job and state == "IDLE" and job["last_layer"]:
                 self.end_job(job, "stopped")
+                p["layer"] = None
+                p["total_layers"] = None
 
     def _on_layer(self, job, layer, capture=True):
         last = job["last_layer"]
@@ -580,17 +679,28 @@ class Tracker:
 
     # ------------------------------------------------------------------ phone cleanup
 
-    def cleanup_phone(self, job, reason="video rendered"):
+    def _phone_cleanup(self, job):
+        c = job.get("phone_cleanup")
+        if not isinstance(c, dict):
+            c = job["phone_cleanup"] = {"requested": 0, "deleted": 0, "batches": 0}
+        return c
+
+    def cleanup_phone(self, job, reason="video rendered", retry_requested=False):
         """Ask the phone to delete this print's photos that are safely on the server."""
         img_dir = self.job_dir(job["id"]) / "images"
         with self.lock:
             files = [n for n, m in job["files"].items()
                      if m.get("uploaded") and not m.get("phone_deleted")
                      and (img_dir / n).exists() and (img_dir / n).stat().st_size > 0]
+            if not files and retry_requested:
+                files = [n for n, m in job["files"].items()
+                         if m.get("uploaded") and m.get("phone_deleted") == "requested"
+                         and (img_dir / n).exists() and (img_dir / n).stat().st_size > 0]
             if not files:
                 return 0
-            c = job.setdefault("phone_cleanup", {"requested": 0, "deleted": 0, "batches": 0})
+            c = self._phone_cleanup(job)
             c.update(status="requested", at=time.time(), reason=reason)
+            c.pop("error", None)
             chunks = [files[i:i + 40] for i in range(0, len(files), 40)]
             self._mark(job)
         sent = 0
@@ -602,8 +712,9 @@ class Tracker:
             with self.lock:
                 if ok:
                     sent += len(chunk)
-                    c["requested"] += len(chunk)
                     for n in chunk:
+                        if not job["files"][n].get("phone_deleted"):
+                            c["requested"] += 1
                         job["files"][n]["phone_deleted"] = "requested"
                 else:
                     c["status"] = "failed"
@@ -618,11 +729,14 @@ class Tracker:
             job = self.jobs.get(job_id) or self.latest_job()
             if not job:
                 return {"ok": False}
-            c = job.setdefault("phone_cleanup", {"requested": 0, "deleted": 0, "batches": 0})
+            c = self._phone_cleanup(job)
             c["deleted"] = c.get("deleted", 0) + max(0, deleted)
             c["left"] = left
-            if c["deleted"] >= c.get("requested", 0):
+            if c["deleted"] >= c.get("requested", 0) and not left:
                 c["status"] = "done"
+                for m in job["files"].values():
+                    if m.get("phone_deleted") == "requested":
+                        m["phone_deleted"] = "done"
             self._mark(job)
             self.event(f"Phone deleted {deleted} photos" + (f", {left} could not be deleted" if left else ""),
                        "warn" if left else "info", job)

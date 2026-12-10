@@ -8,6 +8,6 @@ services:
       - ./data:/app/data     # photos, videos and job history
     env_file: .env           # printer IP / serial / access code and the URLs below (see .env.example)
     environment:
-      TZ: ${TZ:-Asia/Kolkata}  # same zone as the phone, so photo names match job times
+      TZ: ${TZ:-UTC}           # match the phone's timezone so photo timestamps align with job times
       BATCH_SIZE: 20
       CAPTURE_COOLDOWN: 1

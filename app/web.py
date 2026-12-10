@@ -30,6 +30,10 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
     def index():
         return (STATIC / "index.html").read_text(encoding="utf-8")
 
+    @app.get("/kiosk", response_class=HTMLResponse)
+    def kiosk():
+        return (STATIC / "kiosk.html").read_text(encoding="utf-8")
+
     @app.get("/api/state")
     def state(job: str | None = None):
         with tracker.lock:
@@ -162,7 +166,7 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
         job = get_job(job_id)
         if job["status"] not in ENDED:
             raise HTTPException(409, "print is still running")
-        n = tracker.cleanup_phone(job, reason="dashboard")
+        n = tracker.cleanup_phone(job, reason="dashboard", retry_requested=True)
         return {"ok": True, "requested": n}
 
     @app.post("/api/jobs/{job_id}/failure/dismiss")
@@ -187,21 +191,88 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
         shutil.rmtree(tracker.job_dir(job_id), ignore_errors=True)
         return {"ok": True}
 
-    @app.get("/api/jobs/{job_id}/latest.jpg")
-    def latest(job_id: str, w: int = 900):
+    def _serve_thumb(path: Path, w: int, cache: str = "no-store"):
         from PIL import Image, ImageOps
-        job = get_job(job_id)
-        imgs = render.ordered_images(tracker, job)
-        if not imgs:
-            raise HTTPException(404, "no photos yet")
-        path = imgs[-1][1]
+        w = max(80, min(int(w), 2000))
         thumb = path.with_name(f".thumb_{w}_{path.name}")
         if not thumb.exists():
             with Image.open(path) as im:
                 im = ImageOps.exif_transpose(im)
                 im.thumbnail((w, w))
-                im.convert("RGB").save(thumb, "JPEG", quality=80)
-        return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+                im.convert("RGB").save(thumb, "JPEG", quality=82)
+        return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": cache})
+
+    @app.get("/api/jobs/{job_id}/latest.jpg")
+    def latest(job_id: str, w: int = 900):
+        job = get_job(job_id)
+        imgs = render.ordered_images(tracker, job)
+        if not imgs:
+            raise HTTPException(404, "no photos yet")
+        return _serve_thumb(imgs[-1][1], w, cache="no-store")
+
+    @app.get("/api/jobs/{job_id}/frames")
+    def job_frames(job_id: str, file: str | None = None, layer: int | None = None,
+                   before: int = 5, after: int = 5):
+        job = get_job(job_id)
+        imgs = render.ordered_images(tracker, job)
+        if not imgs:
+            return {"center": None, "total": 0, "frames": []}
+        before = max(0, min(before, 20))
+        after = max(0, min(after, 20))
+        idx = None
+        if file:
+            for i, (_, p) in enumerate(imgs):
+                if p.name == file:
+                    idx = i
+                    break
+        if idx is None and layer is not None:
+            # Prefer exact layer match (last sample of that layer), else closest layer
+            exact = [i for i, (l, _) in enumerate(imgs) if l == layer]
+            if exact:
+                idx = exact[-1]
+            else:
+                valid = [(abs(l - layer), i) for i, (l, _) in enumerate(imgs) if l is not None]
+                if valid:
+                    idx = min(valid)[1]
+        if idx is None:
+            idx = len(imgs) - 1
+        start = max(0, idx - before)
+        end = min(len(imgs), idx + after + 1)
+        frames = []
+        for i in range(start, end):
+            l, p = imgs[i]
+            meta = job["files"].get(p.name, {})
+            frames.append({
+                "index": i,
+                "file": p.name,
+                "layer": l,
+                "sample": meta.get("sample"),
+                "batch": meta.get("batch"),
+                "acked_at": meta.get("acked_at"),
+                "is_center": i == idx,
+                "offset": i - idx,
+            })
+        return {"center": idx, "total": len(imgs), "frames": frames}
+
+    @app.get("/api/jobs/{job_id}/photo/{filename}")
+    def job_photo(job_id: str, filename: str, w: int = 1200):
+        job = get_job(job_id)
+        safe = Path(filename).name
+        if safe != filename or safe.startswith("."):
+            raise HTTPException(400, "invalid filename")
+        p = tracker.job_dir(job["id"]) / "images" / safe
+        if not p.exists():
+            raise HTTPException(404, "photo not found")
+        return _serve_thumb(p, w, cache="public, max-age=86400")
+
+    @app.get("/api/jobs/{job_id}/layer/{layer_num}/photo.jpg")
+    def layer_photo(job_id: str, layer_num: int, w: int = 320):
+        job = get_job(job_id)
+        imgs = render.ordered_images(tracker, job)
+        matches = [p for l, p in imgs if l == layer_num]
+        if not matches:
+            raise HTTPException(404, "no photo for this layer")
+        return _serve_thumb(matches[-1], w, cache="public, max-age=3600")
 
     @app.get("/api/jobs/{job_id}/download/all")
     def download_all(job_id: str):

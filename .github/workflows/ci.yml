@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install system dependencies (FFmpeg)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+
+      - name: Compile-check all Python files
+        run: python -m compileall -q main.py app phone scripts sim
+
+      - name: Lint with Ruff (critical syntax & undefined names)
+        run: ruff check --select E9,F63,F7,F82 main.py app phone scripts sim
+
+      - name: Hardware-independent smoke test (settings, archive, tracker, API, CLI)
+        run: |
+          python - <<'EOF'
+          import io, tarfile, tempfile, time, zipfile
+          from pathlib import Path
+          from PIL import Image
+          from app.archive import extract_images, stream_zip
+          from app.phone import Phone
+          from app.settings import Settings
+          from app.tracker import Tracker
+          from app.web import create_app
+
+          with tempfile.TemporaryDirectory() as tmp:
+              base = Path(tmp)
+              settings = Settings(base / "settings.json")
+              settings.update({"batch_size": 5, "samples_per_layer": 2})
+              assert settings["batch_size"] == 5
+
+              # Verify archive extraction (tar + zip traversal safety) and streaming zip
+              fname = time.strftime("IMG_%Y%m%d_%H%M%S.jpg")
+              img_path = base / fname
+              Image.new("RGB", (64, 64), color=(120, 180, 90)).save(img_path, "JPEG")
+
+              tar_path = base / "batch.tar"
+              with tarfile.open(tar_path, "w") as t:
+                  t.add(img_path, arcname=f"../../{fname}")
+              extracted = extract_images(tar_path, base / "out_tar")
+              assert len(extracted) == 1 and extracted[0][0] == fname
+
+              zipped = b"".join(stream_zip([(f"job/{fname}", extracted[0][1])]))
+              with zipfile.ZipFile(io.BytesIO(zipped)) as z:
+                  assert z.namelist() == [f"job/{fname}"]
+
+              # Verify tracker state machine with simulated MQTT reports and ack
+              tracker = Tracker(base / "data", settings, Phone(settings))
+              tracker.on_report({
+                  "gcode_state": "PREPARE", "layer_num": 0, "total_layer_num": 10,
+                  "subtask_name": "SmokeTest", "gcode_file": "/sdcard/smoke.3mf", "task_id": "1"
+              })
+              tracker.on_report({"gcode_state": "RUNNING", "layer_num": 1})
+              tracker.on_report({"gcode_state": "RUNNING", "layer_num": 2})
+              job = tracker.active_job()
+              assert job is not None and job["last_layer"] == 2
+              ack = tracker.on_ack(layer=1, file=fname, job_id=job["id"], sample=0)
+              assert ack["ok"] is True
+
+              # Verify FastAPI app initializes cleanly
+              app = create_app(tracker)
+              assert app.title == "Bambu capture assistant"
+              print("Smoke test passed.")
+          EOF
+
+      - name: Verify CLI scripts parse --help cleanly
+        run: |
+          python app/timelapse.py --help > /dev/null
+          python sim/fake_print.py --help > /dev/null
+          python sim/fake_phone.py --help > /dev/null
+          python sim/check_failure.py --help > /dev/null
+          python scripts/dashboard_tunnel.py --help > /dev/null

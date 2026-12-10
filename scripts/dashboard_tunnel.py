@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Open an ngrok tunnel on your-server to the timelapse dashboard and print the link.
+"""Open an ngrok tunnel on a remote host to the timelapse dashboard and print the link.
 
-    python scripts/dashboard_tunnel.py
+    python scripts/dashboard_tunnel.py --remote user@your-server
 
-Runs ngrok on your-server over SSH, prints the public https link, and keeps the tunnel open
-until you press Ctrl+C (or close the window); then ngrok on your-server is stopped too.
+Runs ngrok on the remote host over SSH, prints the public https link, and keeps the tunnel open
+until you press Ctrl+C (or close the window); then ngrok on the remote host is stopped too.
 
-Options: --remote (default user@your-server), --port (default: found from Docker, else 1060),
+Security note: The dashboard has no built-in authentication. Anyone with the ngrok URL can view
+the camera feed, change settings, or delete jobs. Close the tunnel when finished or protect it
+with ngrok authentication/access controls.
+
+Options: --remote (or DASHBOARD_TUNNEL_REMOTE env var), --port (default: found from Docker, else 1060),
 --open (open the link in your browser).
 """
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
@@ -20,9 +25,29 @@ import sys
 import threading
 import time
 import webbrowser
+from pathlib import Path
 
-DEFAULT_REMOTE = "user@your-server"
-DEFAULT_PORT = 1060
+
+def _load_dotenv():
+    env_file = Path(__file__).resolve().parents[1] / ".env"
+    if not env_file.is_file():
+        return
+    for raw in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+            v = v[1:-1]
+        if k:
+            os.environ.setdefault(k, v)
+
+
+_load_dotenv()
+
+DEFAULT_REMOTE = os.getenv("DASHBOARD_TUNNEL_REMOTE", "")
+DEFAULT_PORT = int(os.getenv("DASHBOARD_TUNNEL_PORT", "1060"))
 CONTAINER_PORT = 8000  # the dashboard's port inside its container
 
 
@@ -34,7 +59,7 @@ def ssh_bin():
 
 
 def detect_port(remote):
-    """Host port Docker publishes for the dashboard container on your-server."""
+    """Host port Docker publishes for the dashboard container on the remote host."""
     try:
         r = subprocess.run(
             [ssh_bin(), "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", remote,
@@ -127,12 +152,15 @@ def stop_tunnel(p):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ngrok link to the timelapse dashboard on your-server")
-    ap.add_argument("--remote", default=DEFAULT_REMOTE, help=f"SSH host (default {DEFAULT_REMOTE})")
+    ap = argparse.ArgumentParser(description="Open an ngrok tunnel to the timelapse dashboard over SSH")
+    ap.add_argument("--remote", default=DEFAULT_REMOTE,
+                    help="SSH target (e.g. user@your-server), or set DASHBOARD_TUNNEL_REMOTE")
     ap.add_argument("--port", type=int, help="dashboard port on the host (default: from Docker)")
     ap.add_argument("--open", action="store_true", help="open the link in your browser")
     ap.add_argument("--ngrok", default="ngrok", help=argparse.SUPPRESS)  # for testing
     args = ap.parse_args()
+    if not args.remote:
+        ap.error("--remote is required (or set DASHBOARD_TUNNEL_REMOTE)")
 
     port = args.port or detect_port(args.remote)
     print(f"Starting ngrok on {args.remote} for port {port}...", flush=True)

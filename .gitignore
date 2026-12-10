@@ -1,5 +1,36 @@
+# Runtime data (captured photos, rendered videos, job state, settings)
 data/
-__pycache__/
-*.pyc
+
+# Local secrets & environment configuration
 .env
+.env.*
+!.env.example
+
+# Personal MacroDroid backups (may contain device-specific config/IPs)
 phone/*.mdr
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Generated media & temporary files
+*.mp4
+*.tar
+*.tar.gz
+*.zip
+dump*.jpg
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,8 +1,29 @@
-"""Runtime settings: env vars give the defaults, the dashboard can change them (saved to data/settings.json)."""
+"""Runtime settings: .env and env vars give the defaults, the dashboard can change them (saved to data/settings.json)."""
 import json
 import os
 import threading
 from pathlib import Path
+
+
+def load_dotenv(path: Path | None = None):
+    """Load key=value pairs from .env into os.environ without overriding existing env vars."""
+    env_file = path or (Path(__file__).resolve().parents[1] / ".env")
+    if not env_file.is_file():
+        return
+    for raw in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+            v = v[1:-1]
+        if k:
+            os.environ.setdefault(k, v)
+
+
+load_dotenv()
 
 
 def _env_phone_url():
