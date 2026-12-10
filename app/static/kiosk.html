@@ -850,31 +850,31 @@ function render() {
     if ((m = msg.match(/^Layer (\d+) -> phone( \(retry\))?: (.*)$/i))) {
       const [, n, retry, info] = m;
       if (lvl !== 'info') return {key: `${jk}:L${n}`, tag: `L${n}`, badge: 'FAIL', tone: 'err', detail: info || 'request failed'};
-      return {key: `${jk}:L${n}`, tag: `L${n}`, badge: retry ? 'RETRY' : 'REQ', tone: 'warn', detail: retry ? 'retrying...' : 'requesting...'};
+      return {key: `${jk}:L${n}`, tag: `L${n}`, badge: retry ? 'RETRY' : 'REQ', tone: 'warn', detail: 'phone'};
     }
     if ((m = msg.match(/^Layer (\d+) captured(?:\s*\(([^)]+)\))?$/i))) {
-      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'CAPT', tone: 'ok', detail: m[2] || 'captured'};
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'CAPT', tone: 'ok', detail: m[2] || ''};
     }
     if ((m = msg.match(/^No photo for layer (\d+) after (\d+s); capturing again$/i))) {
-      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'RETRY', tone: 'warn', detail: `timeout (${m[2]}), retrying...`};
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'RETRY', tone: 'warn', detail: `timeout (${m[2]})`};
     }
     if ((m = msg.match(/^Layer (\d+): phone saved no new photo/i))) {
       return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'FAIL', tone: 'err', detail: 'no new photo'};
     }
     if ((m = msg.match(/^Layer (\d+) missed after (\d+) attempts?$/i))) {
-      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'MISS', tone: 'err', detail: `missed (${m[2]} tries)`};
+      return {key: `${jk}:L${m[1]}`, tag: `L${m[1]}`, badge: 'MISS', tone: 'err', detail: `${m[2]} tries`};
     }
     if ((m = msg.match(/^Photos are arriving again \(layer (\d+)\)$/i))) {
       return {key: null, tag: `L${m[1]}`, badge: 'OK', tone: 'ok', detail: 'photos resumed'};
     }
     if ((m = msg.match(/^Tracking from layer (\d+)$/i))) {
-      return {key: null, tag: `L${m[1]}`, badge: 'SYNC', tone: 'muted', detail: 'tracking'};
+      return {key: null, tag: `L${m[1]}`, badge: 'SYNC', tone: 'muted', detail: 'printer'};
     }
     if ((m = msg.match(/^Asked phone for batch (\d+) \(([^,]+),\s*([^)]+)\)$/i))) {
       const [, id, qty, reason] = m;
       const r = reason.trim().toLowerCase();
       const rShort = r === 'batch size' ? 'BS' : r === 'final' ? 'FIN' : r === 'manual' ? 'MAN' : r.slice(0, 4).toUpperCase();
-      return {key: `${jk}:B${id}`, tag: `B${id}`, badge: 'REQ', tone: 'warn', detail: `requesting ${qty.trim()} (${rShort})...`};
+      return {key: `${jk}:B${id}`, tag: `B${id}`, badge: 'REQ', tone: 'warn', detail: `${qty.trim()} (${rShort})`};
     }
     if ((m = msg.match(/^Received (\d+) photos(?: \(batch (\d+)\))?$/i))) {
       const [, qty, id] = m;
@@ -887,17 +887,17 @@ function render() {
       return {key: `${jk}:B${m[1]}`, tag: `B${m[1]}`, badge: 'FAIL', tone: 'err', detail: 'timed out'};
     }
     if ((m = msg.match(/^Asked the phone to delete (\d+) photos \(([^)]+)\)$/i))) {
-      return {key: `${jk}:DEL`, startNew: true, tag: 'DEL', badge: 'REQ', tone: 'warn', detail: `deleting ${m[1]}...`};
+      return {key: `${jk}:DEL`, startNew: true, tag: 'DEL', badge: 'REQ', tone: 'warn', detail: `${m[1]} photos`};
     }
     if ((m = msg.match(/^Phone deleted (\d+) photos(?:,\s*(\d+) could not be deleted)?$/i))) {
       const [, del, left] = m;
-      return {key: `${jk}:DEL`, tag: 'DEL', badge: left ? 'WARN' : 'DONE', tone: left ? 'warn' : 'ok', detail: left ? `${del} deleted, ${left} left` : `${del} deleted`};
+      return {key: `${jk}:DEL`, tag: 'DEL', badge: left ? 'WARN' : 'DONE', tone: left ? 'warn' : 'ok', detail: left ? `${del} ok, ${left} left` : `${del} photos`};
     }
     if ((m = msg.match(/^Phone cleanup failed: (.*)$/i))) {
       return {key: `${jk}:DEL`, tag: 'DEL', badge: 'FAIL', tone: 'err', detail: m[1] || 'cleanup failed'};
     }
     if (/^All photos are in; rendering the video$/i.test(msg)) {
-      return {key: `${jk}:VID`, tag: 'VID', badge: 'RUN', tone: 'warn', detail: 'rendering...'};
+      return {key: `${jk}:VID`, tag: 'VID', badge: 'RUN', tone: 'warn', detail: 'timelapse'};
     }
     if ((m = msg.match(/^New print: (.*)$/i))) {
       return {key: null, tag: 'JOB', badge: 'START', tone: 'ok', detail: m[1]};
