@@ -7,6 +7,7 @@ from pathlib import Path
 import uvicorn
 
 from app.camera import PrinterCamera
+from app.ha_ip import PrinterIPResolver
 from app.monitor import FailureMonitor
 from app.phone import Phone
 from app.printer import Printer
@@ -27,15 +28,17 @@ def main():
     threading.Thread(target=tracker.run, daemon=True, name="tracker").start()
 
     printer = camera = None
-    if os.getenv("PRINTER_IP"):
-        printer = Printer(os.environ["PRINTER_IP"], os.environ["PRINTER_SERIAL"], os.environ["ACCESS_CODE"],
-                          tracker, port=int(os.getenv("MQTT_PORT", "8883")))
+    ip_resolver = PrinterIPResolver.from_env()
+    if ip_resolver.enabled:
+        initial_ip = ip_resolver.resolve(force=True)
+        printer = Printer(initial_ip, os.environ["PRINTER_SERIAL"], os.environ["ACCESS_CODE"],
+                          tracker, port=int(os.getenv("MQTT_PORT", "8883")), ip_resolver=ip_resolver)
         tracker.printer_control = printer
         printer.start()
         if os.getenv("PRINTER_CAMERA", "1") != "0":
-            camera = PrinterCamera(os.environ["PRINTER_IP"], os.environ["ACCESS_CODE"])
+            camera = PrinterCamera(initial_ip, os.environ["ACCESS_CODE"], ip_resolver=ip_resolver)
     else:
-        logging.warning("PRINTER_IP not set: no printer connection (use DEBUG_API=1 to simulate)")
+        logging.warning("Neither PRINTER_IP nor Home Assistant IP lookup configured: no printer connection (use DEBUG_API=1 to simulate)")
 
     app = create_app(tracker, printer, camera)
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")), log_level="warning")

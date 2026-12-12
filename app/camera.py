@@ -18,8 +18,9 @@ RETRY_AFTER = 5      # seconds between reconnects after an error
 
 
 class PrinterCamera:
-    def __init__(self, ip, access_code):
+    def __init__(self, ip, access_code, ip_resolver=None):
         self.ip = ip
+        self.ip_resolver = ip_resolver
         self.access_code = access_code
         self.frame = None          # latest JPEG bytes
         self.frame_at = 0.0
@@ -55,12 +56,25 @@ class PrinterCamera:
     def _idle(self):
         return time.time() - self.last_wanted > IDLE_AFTER
 
+    def _resolve_ip(self, force=False):
+        if self.ip_resolver is not None:
+            resolved = self.ip_resolver.resolve(force=force)
+            if resolved:
+                self.ip = resolved
+        return self.ip
+
     def _run(self):
-        log.info("Camera: viewer connected, reading frames from %s", self.ip)
+        force_resolve = False
+        log.info("Camera: viewer connected, starting stream reader")
         while not self._idle():
             try:
-                self._read_frames()
+                ip = self._resolve_ip(force=force_resolve)
+                force_resolve = False
+                if not ip:
+                    raise ConnectionError("printer IP not available from Home Assistant")
+                self._read_frames(ip)
             except Exception as exc:  # network trouble, printer off, wrong code...
+                force_resolve = True
                 with self.cond:
                     self.error = f"{type(exc).__name__}: {exc}"
                 log.warning("Camera: %s", self.error)
@@ -69,12 +83,13 @@ class PrinterCamera:
                     time.sleep(0.5)
         log.info("Camera: no viewers for %ss, disconnected", IDLE_AFTER)
 
-    def _read_frames(self):
+    def _read_frames(self, ip):
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE  # the printer uses a self-signed certificate
-        with socket.create_connection((self.ip, PORT), timeout=15) as raw, \
-                ctx.wrap_socket(raw, server_hostname=self.ip) as s:
+        log.info("Camera: connecting to %s:%s", ip, PORT)
+        with socket.create_connection((ip, PORT), timeout=15) as raw, \
+                ctx.wrap_socket(raw, server_hostname=ip) as s:
             s.sendall(self._auth_packet())
             while not self._idle():
                 header = _recv(s, 16)
