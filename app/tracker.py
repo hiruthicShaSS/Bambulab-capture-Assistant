@@ -13,6 +13,8 @@ import threading
 import time
 from pathlib import Path
 
+from .stages import parse_int, resolve_printer_status
+
 log = logging.getLogger("tracker")
 
 ACTIVE_STATES = {"PREPARE", "RUNNING", "PAUSE", "SLICING"}
@@ -68,8 +70,15 @@ class Tracker:
             "percent": None, "remaining_min": None, "name": None, "file": None,
             "task_id": None, "last_report": None, "error": None,
             "nozzle_temp": None, "nozzle_target": None, "bed_temp": None, "bed_target": None,
+            "chamber_temp": None,
             "wifi_signal": None, "speed_level": None, "fan": None, "print_error": None, "hms": [],
+            "stg_cur": None, "stg": [], "prepare_percent": None,
+            "mc_print_stage": None, "mc_print_sub_stage": None,
+            "ams_status": None, "upgrade_state": None,
+            "stage_history": [],
         }
+        self.printer["status"] = resolve_printer_status(self.printer)
+        self._last_status_key = None
         self.device = {}  # phone health from its last /api/phone/status report
         self._last_status_ask = 0.0
         self.phone_status = {"ok": None, "last_ok": None, "last_error": None, "last_error_at": None}
@@ -217,6 +226,7 @@ class Tracker:
         with self.lock:
             self.printer["connected"] = connected
             self.printer["error"] = error
+            self.printer["status"] = resolve_printer_status(self.printer)
 
     def on_report(self, data: dict):
         """Handle the 'print' section of a printer report (reports are incremental)."""
@@ -243,10 +253,26 @@ class Tracker:
                 p["task_id"] = data["task_id"]
             for src, dst in (("nozzle_temper", "nozzle_temp"), ("nozzle_target_temper", "nozzle_target"),
                              ("bed_temper", "bed_temp"), ("bed_target_temper", "bed_target"),
+                             ("chamber_temper", "chamber_temp"),
                              ("wifi_signal", "wifi_signal"), ("spd_lvl", "speed_level"),
-                             ("print_error", "print_error")):
+                             ("print_error", "print_error"),
+                             ("mc_print_stage", "mc_print_stage"),
+                             ("mc_print_sub_stage", "mc_print_sub_stage"),
+                             ("ams_status", "ams_status")):
                 if src in data:
                     p[dst] = data[src]
+            if "stg_cur" in data:
+                p["stg_cur"] = parse_int(data["stg_cur"])
+            if "stg" in data and isinstance(data["stg"], list):
+                p["stg"] = [s for s in (parse_int(x) for x in data["stg"]) if s is not None]
+            for prep_key in ("gcode_file_prepare_percent", "dl_percent", "prepare_per"):
+                if prep_key in data:
+                    pv = parse_int(data[prep_key])
+                    if pv is not None:
+                        p["prepare_percent"] = max(0, min(100, pv))
+                        break
+            if "upgrade_state" in data and isinstance(data["upgrade_state"], dict):
+                p["upgrade_state"] = data["upgrade_state"]
             if "cooling_fan_speed" in data:  # 0..15
                 try:
                     p["fan"] = round(int(data["cooling_fan_speed"]) / 15 * 100)
@@ -259,9 +285,9 @@ class Tracker:
             state = p["gcode_state"]
             key = f"{p['task_id']}|{p['name']}|{p['file']}"
             job = self.active_job()
+            resolved = resolve_printer_status(p)
 
             if state in ACTIVE_STATES:
-                status = "paused" if state == "PAUSE" else "printing"
                 running_layer = p["layer"] if (state == "RUNNING" and fresh_layer) else None
                 if job and job["key"] != key and p["name"]:
                     if self._same_print(job, p["name"], p["file"], p["total_layers"], running_layer):
@@ -283,10 +309,12 @@ class Tracker:
                         self.end_job(job, "stopped")
                         job = None
                 if job is None:
+                    p["stage_history"] = []
+                    self._last_status_key = None
                     resumed = (self._find_resumable_job(p["name"], p["file"], p["total_layers"], running_layer)
                                if running_layer is not None else None)
                     if resumed is not None:
-                        job = self._resume_job(resumed, key, status, running_layer)
+                        job = self._resume_job(resumed, key, "printing", running_layer)
                     else:
                         job = self._new_job(key, p["name"], p["file"])
                 elif (not job["layers"] and not job["files"] and job["capture_count"] == 0
@@ -299,7 +327,21 @@ class Tracker:
                         self.jobs.pop(old_id, None)
                         self.dirty.discard(old_id)
                         shutil.rmtree(self.job_dir(old_id), ignore_errors=True)
-                        job = self._resume_job(resumed, key, status, running_layer)
+                        job = self._resume_job(resumed, key, "printing", running_layer)
+
+                # Track stage transitions for pre-print stepper & activity log
+                cur_skey = resolved["key"]
+                if cur_skey != self._last_status_key:
+                    if self._last_status_key and self._last_status_key not in p["stage_history"]:
+                        p["stage_history"].append(self._last_status_key)
+                    self._last_status_key = cur_skey
+                    if cur_skey not in ("offline", "idle"):
+                        self.event(f"Printer: {resolved['label']}", job=job)
+                    resolved = resolve_printer_status(p)
+
+                status = "paused" if state == "PAUSE" else (
+                    "preparing" if resolved["is_preprint"] and (job.get("last_layer") or 0) <= 0 else "printing"
+                )
                 if fresh_total and p["total_layers"]:
                     job["total_layers"] = p["total_layers"]
                 elif not job.get("total_layers") and p["total_layers"] and state == "RUNNING":
@@ -315,10 +357,22 @@ class Tracker:
                 self.end_job(job, END_STATES[state], final_capture=(state == "FINISH"))
                 p["layer"] = None
                 p["total_layers"] = None
+                p["prepare_percent"] = None
+                p["stage_history"] = []
+                self._last_status_key = None
             elif job and state == "IDLE" and job["last_layer"]:
                 self.end_job(job, "stopped")
                 p["layer"] = None
                 p["total_layers"] = None
+                p["prepare_percent"] = None
+                p["stage_history"] = []
+                self._last_status_key = None
+            elif state in ("IDLE", "FINISH", "FAILED"):
+                p["prepare_percent"] = None
+                p["stage_history"] = []
+                self._last_status_key = None
+
+            p["status"] = resolve_printer_status(p)
 
     def _on_layer(self, job, layer, capture=True):
         last = job["last_layer"]
@@ -651,16 +705,20 @@ class Tracker:
 
     # ------------------------------------------------------------------ failure alerts
 
-    def on_failure_suspected(self, job, file, score):
+    def on_failure_suspected(self, job, file, score, source="pixels"):
+        """source: "ml" (AI model on a phone photo), "camera" (AI model on the printer camera)
+        or "pixels" (the older bed-change detector)."""
         with self.lock:
             f = job.setdefault("failure", {"scores": [], "alert": None})
             if f.get("alert"):
                 return
-            f["alert"] = {"at": time.time(), "file": file, "score": round(score, 4),
-                          "layer": job["files"].get(file, {}).get("layer"),
-                          "action": self.settings["failure_action"]}
+            layer = job["files"].get(file, {}).get("layer") if file else self.printer.get("layer")
+            f["alert"] = {"at": time.time(), "file": file, "score": round(score, 4), "layer": layer,
+                          "source": source, "action": self.settings["failure_action"]}
             self._mark(job)
-            self.event(f"Print may have failed (photo {file}, change {score:.0%})", "error", job)
+            where = f"photo {file}" if file else "printer camera"
+            what = f"change {score:.0%}" if source == "pixels" else f"AI score {score:.2f}"
+            self.event(f"Print may have failed ({where}, {what})", "error", job)
         threading.Thread(target=self.phone.alert, daemon=True,
                          args=(job["id"], f"Print may have failed: {job['name']}")).start()
         if self.settings["failure_action"] == "pause" and self.printer_control:

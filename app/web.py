@@ -20,6 +20,8 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
     app = FastAPI(title="Bambu capture assistant")
     tmp_base = tracker.data_dir / "tmp"
 
+    ml = getattr(tracker.monitor, "ml", None)
+
     def get_job(job_id):
         job = tracker.jobs.get(job_id)
         if not job:
@@ -46,6 +48,7 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
                 "phone": tracker.phone_status,
                 "ack_mode_active": tracker.ack_mode(),
                 "camera": camera.status() if camera else None,
+                "ml": ml.status() if ml else None,
                 "device": tracker.device,
                 "settings": tracker.settings.values,
                 "jobs": [{"id": j["id"], "name": j["name"], "status": j["status"],
@@ -202,6 +205,28 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
                 im.convert("RGB").save(thumb, "JPEG", quality=82)
         return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": cache})
 
+    @app.get("/api/ml/img/{token}")
+    def ml_image(token: str):
+        """One-time picture hand-off to the ML container (it fetches pictures by URL)."""
+        data = ml.take(token) if ml else None
+        if data is None:
+            raise HTTPException(404)
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/jobs/{job_id}/failure.jpg")
+    def failure_image(job_id: str, w: int = 900):
+        """The picture behind the failure alert: the printer camera frame or the phone photo."""
+        job = get_job(job_id)
+        fa = (job.get("failure") or {}).get("alert") or {}
+        cam = tracker.job_dir(job_id) / "failure_camera.jpg"
+        if fa.get("source") == "camera" and cam.exists():
+            return _serve_thumb(cam, w)
+        if fa.get("file"):
+            photo = tracker.job_dir(job_id) / "images" / fa["file"]
+            if photo.exists():
+                return _serve_thumb(photo, w)
+        return latest(job_id, w)
+
     @app.get("/api/jobs/{job_id}/latest.jpg")
     def latest(job_id: str, w: int = 900):
         job = get_job(job_id)
@@ -312,6 +337,7 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
     if os.getenv("DEBUG_API") == "1":
         @app.post("/api/debug/report")
         async def debug_report(request: Request):
+            tracker.on_printer_connection(True)
             tracker.on_report(await request.json())
             return {"ok": True}
 

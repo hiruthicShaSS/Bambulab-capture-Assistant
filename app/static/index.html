@@ -151,6 +151,14 @@
     .custom-scroll::-webkit-scrollbar-track { background: transparent; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #343531; border-radius: 9999px; }
     .custom-scroll::-webkit-scrollbar-thumb:hover { background: #4A4C46; }
+    @keyframes indeterminateSlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(260%); }
+    }
+    .progress-indeterminate {
+      width: 40% !important;
+      animation: indeterminateSlide 1.4s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased">
@@ -228,8 +236,31 @@
     <!-- VIEW 1: LIVE MONITOR -->
     <main id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
 
-      <!-- LEFT COLUMN: KPIs & Hardware Telemetry (4 cols) -->
+      <!-- LEFT COLUMN: Printer Screen, KPIs & Hardware Telemetry (4 cols) -->
       <div class="lg:col-span-4 flex flex-col gap-gutter-md">
+
+        <!-- Live Printer Screen Status (Remote Printer Display) -->
+        <section id="printerScreenCard" aria-label="Live printer screen status" class="bg-surface-container-low rounded-lg p-gutter-md flex flex-col gap-gutter-sm border border-outline-variant/30">
+          <div class="flex items-center justify-between gap-gutter-sm min-w-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <div id="screenIconWrap" class="w-10 h-10 rounded-md bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0">
+                <span id="screenIcon" class="material-symbols-outlined text-[22px]" aria-hidden="true">bedtime</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="font-label text-[10px] uppercase tracking-wider text-on-surface-variant">Printer Screen</span>
+                <h2 id="screenLabel" class="font-headline text-title-md text-on-surface truncate">Connecting…</h2>
+                <p id="screenDetail" class="text-body-sm text-on-surface-variant truncate">Waiting for telemetry</p>
+              </div>
+            </div>
+            <span id="screenPct" class="font-mono text-headline-md font-bold text-on-surface-variant tabular-nums shrink-0">–</span>
+          </div>
+
+          <div id="screenBarWrap" hidden class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+            <div id="screenBar" class="h-full bg-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <div id="screenSteps" hidden class="flex flex-wrap items-center gap-1.5 pt-gutter-xs border-t border-outline-variant/30" aria-label="Pre-print stage progress"></div>
+        </section>
 
         <!-- 4 KPI Cards (2x2 Grid) -->
         <section aria-label="Print and capture progress" class="grid grid-cols-2 gap-gutter-sm items-stretch">
@@ -925,6 +956,11 @@ const pct = (a, b) => b ? Math.min(100, 100 * a / b) : 0;
 const ended = s => ['finished', 'failed', 'cancelled', 'stopped'].includes(s);
 const SPEEDS = {1: 'Silent', 2: 'Standard', 3: 'Sport', 4: 'Ludicrous'};
 
+// What a failure alert saw, in words ("pixels" = old bed-change detector, else the AI model)
+function failWhat(fa) {
+  if (!fa.source || fa.source === 'pixels') return `lasting change on ${Math.round((fa.score || 0) * 100)}% of the bed`;
+  return `AI saw spaghetti or a failure on the ${fa.source === 'camera' ? 'printer camera' : 'phone photos'} (score ${(fa.score || 0).toFixed(2)})`;
+}
 function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 }
@@ -1233,7 +1269,7 @@ function renderMaintenance() {
       id: 'failure_alert',
       code: 'FAILURE_DETECTOR',
       title: `Suspected print failure around layer ${fa.layer ?? '?'}`,
-      desc: `Lasting change detected on ${Math.round(fa.score * 100)}% of the bed area.`,
+      desc: `${failWhat(fa)[0].toUpperCase()}${failWhat(fa).slice(1)}.`,
       severity: 'error',
       layer: fa.layer,
       file: fa.file,
@@ -1347,14 +1383,113 @@ function ackHms(code) {
   renderMaintenance();
 }
 
+function renderPrinterScreen() {
+  const p = state.printer || {};
+  const st = p.status || {
+    phase: p.connected ? 'idle' : 'offline',
+    label: p.connected ? (p.gcode_state || 'Idle') : 'Printer offline',
+    short_label: p.connected ? (p.gcode_state || 'Idle') : 'Offline',
+    detail: p.error || '',
+    progress: null,
+    progress_kind: 'indeterminate',
+    icon: p.connected ? 'bedtime' : 'cloud_off',
+    tone: p.connected ? 'muted' : 'err',
+    is_preprint: false,
+    steps: [],
+  };
+
+  const toneIcon = {
+    ok: 'bg-primary/15 text-primary',
+    warn: 'bg-warning-container/70 text-warning',
+    err: 'bg-error-container text-on-error-container',
+    muted: 'bg-surface-container-high text-on-surface-variant',
+  };
+  const tonePct = {
+    ok: 'text-primary',
+    warn: 'text-warning',
+    err: 'text-error',
+    muted: 'text-on-surface-variant',
+  };
+  const toneBar = {
+    ok: 'bg-primary',
+    warn: 'bg-warning',
+    err: 'bg-error',
+    muted: 'bg-outline',
+  };
+
+  $('screenIconWrap').className = `w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${toneIcon[st.tone] || toneIcon.muted}`;
+  $('screenIcon').textContent = st.icon || 'print';
+  $('screenLabel').textContent = st.label || 'Idle';
+  $('screenDetail').textContent = st.detail || '';
+
+  const pctEl = $('screenPct');
+  pctEl.className = `font-mono text-headline-md font-bold tabular-nums shrink-0 ${tonePct[st.tone] || tonePct.muted}`;
+  if (st.progress != null) {
+    pctEl.textContent = `${Math.round(st.progress)}%`;
+  } else if (st.phase === 'idle' || st.phase === 'offline') {
+    pctEl.textContent = st.short_label || '–';
+    pctEl.className = `font-label text-label-sm uppercase px-2 py-0.5 rounded-full shrink-0 ${toneIcon[st.tone] || toneIcon.muted}`;
+  } else {
+    pctEl.textContent = st.short_label || '…';
+    pctEl.className = `font-label text-label-sm uppercase px-2 py-0.5 rounded-full shrink-0 ${toneIcon[st.tone] || toneIcon.muted}`;
+  }
+
+  const showBar = st.phase !== 'idle' && st.phase !== 'offline';
+  $('screenBarWrap').hidden = !showBar;
+  if (showBar) {
+    const bar = $('screenBar');
+    if (st.progress != null && st.progress_kind !== 'indeterminate') {
+      bar.className = `h-full rounded-full transition-all duration-300 ${toneBar[st.tone] || toneBar.ok}`;
+      bar.style.width = `${Math.max(2, Math.min(100, st.progress))}%`;
+    } else {
+      bar.className = `h-full rounded-full progress-indeterminate ${toneBar[st.tone] || toneBar.warn}`;
+      bar.style.width = '40%';
+    }
+  }
+
+  const stepsWrap = $('screenSteps');
+  const steps = Array.isArray(st.steps) ? st.steps : [];
+  if (steps.length > 0) {
+    stepsWrap.hidden = false;
+    stepsWrap.innerHTML = steps.map(s => {
+      if (s.state === 'done') {
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary font-label text-[11px]">
+          <span class="material-symbols-outlined text-[13px]" aria-hidden="true">check</span>
+          <span>${escapeHtml(s.label)}</span>
+        </span>`;
+      }
+      if (s.state === 'active') {
+        return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-[11px] font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-warning animate-pulse shrink-0" aria-hidden="true"></span>
+          <span>${escapeHtml(s.label)}</span>
+        </span>`;
+      }
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-outline font-label text-[11px]">
+        <span>${escapeHtml(s.label)}</span>
+      </span>`;
+    }).join('');
+  } else {
+    stepsWrap.hidden = true;
+    stepsWrap.innerHTML = '';
+  }
+}
+
 function render() {
   const p = state.printer, j = state.job;
+  const st = p.status || {};
 
   // Header status badges
-  $('printerDot').className = 'w-2 h-2 rounded-full shrink-0 ' + (p.connected ? 'bg-primary' : 'bg-error');
+  const isActivePhase = p.connected && !['idle', 'finished', 'failed', 'offline'].includes(st.phase);
+  const dotCls = !p.connected ? 'bg-error' : st.tone === 'err' ? 'bg-error' : st.tone === 'warn' ? 'bg-warning' : 'bg-primary';
+  $('printerDot').className = `w-2 h-2 rounded-full shrink-0 ${dotCls}${isActivePhase ? ' animate-pulse' : ''}`;
   $('printerBadge').className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full ' +
-    (p.connected ? 'bg-surface-container-high text-primary' : 'bg-error-container text-on-error-container');
-  $('printerText').textContent = p.connected ? `Printer ${(p.gcode_state || 'idle').toLowerCase()}` : 'Printer offline';
+    (!p.connected || st.tone === 'err'
+      ? 'bg-error-container text-on-error-container'
+      : st.tone === 'warn'
+        ? 'bg-warning-container text-on-warning-container'
+        : 'bg-surface-container-high text-primary');
+  $('printerText').textContent = p.connected ? (st.short_label || `Printer ${(p.gcode_state || 'idle').toLowerCase()}`) : 'Printer offline';
+  renderPrinterScreen();
 
   const ph = state.phone;
   $('phoneDot').className = 'w-2 h-2 rounded-full shrink-0 ' + (ph.ok === null ? 'bg-outline' : ph.ok ? 'bg-primary' : 'bg-error');
@@ -1457,6 +1592,24 @@ function render() {
     if (/^Printer paused because of the failure alert$/i.test(msg)) {
       return {key: null, tag: 'MON', badge: 'PAUSE', tone: 'warn', detail: 'printer paused'};
     }
+    if ((m = msg.match(/^Printer: (.*)$/i))) {
+      const lbl = m[1].trim();
+      const low = lbl.toLowerCase();
+      if (low.includes('download')) return {key: null, tag: 'PREP', badge: 'DL', tone: 'warn', detail: lbl};
+      if (low.includes('unzip') || low.includes('pars')) return {key: null, tag: 'PREP', badge: 'UNZIP', tone: 'warn', detail: lbl};
+      if (low.includes('slic')) return {key: null, tag: 'PREP', badge: 'SLICE', tone: 'warn', detail: lbl};
+      if (low.includes('heat')) return {key: null, tag: 'PREP', badge: 'HEAT', tone: 'warn', detail: lbl};
+      if (low.includes('level') || low.includes('calibrat') || low.includes('vibrat') || low.includes('scan') || low.includes('inspect'))
+        return {key: null, tag: 'PREP', badge: 'CAL', tone: 'warn', detail: lbl};
+      if (low.includes('filament') || low.includes('purg') || low.includes('cut'))
+        return {key: null, tag: 'FIL', badge: 'AMS', tone: 'warn', detail: lbl};
+      if (low.includes('paused')) return {key: null, tag: 'PRN', badge: 'PAUSE', tone: 'warn', detail: lbl};
+      if (low.includes('error') || low.includes('malfunction') || low.includes('clog') || low.includes('clump'))
+        return {key: null, tag: 'PRN', badge: 'ERR', tone: 'err', detail: lbl};
+      if (low === 'printing' || low.includes('first layer'))
+        return {key: null, tag: 'PRN', badge: 'PRINT', tone: 'ok', detail: lbl};
+      return {key: null, tag: 'PREP', badge: 'STAGE', tone: 'warn', detail: lbl};
+    }
     const compact = msg.replace(/\blayer\s+(\d+)\b/gi, 'L$1');
     const tone = lvl === 'error' ? 'err' : lvl === 'warn' ? 'warn' : 'muted';
     const badge = lvl === 'error' ? 'ERR' : lvl === 'warn' ? 'WARN' : 'INFO';
@@ -1536,12 +1689,22 @@ function render() {
 
   // KPIs
   const total = j.total_layers || 0;
+  const isPrep = j.status === 'preparing' || (st.is_preprint && j.completed_layers === 0 && !ended(j.status));
   $('sLayers').textContent = j.completed_layers;
   $('sLayersTotal').textContent = total ? `/ ${total}` : '';
-  $('sLayersSub').textContent = j.status === 'printing' && p.remaining_min != null
-    ? `${p.percent ?? '?'}% · ${p.remaining_min} min left`
-    : j.status;
-  $('bLayers').style.width = pct(j.completed_layers, total) + '%';
+  if (isPrep) {
+    $('sLayersSub').textContent = st.label
+      ? (st.progress != null && st.progress_kind !== 'stage' ? `${st.label} · ${Math.round(st.progress)}%` : st.label)
+      : 'Preparing…';
+    $('bLayers').className = 'h-full bg-warning rounded-full transition-all duration-300' + (st.progress == null ? ' progress-indeterminate' : '');
+    $('bLayers').style.width = (st.progress != null ? Math.max(2, st.progress) : 40) + '%';
+  } else {
+    $('sLayersSub').textContent = j.status === 'printing' && p.remaining_min != null
+      ? `${p.percent ?? '?'}% · ${p.remaining_min} min left`
+      : (j.status === 'paused' && st.label ? st.label : j.status);
+    $('bLayers').className = 'h-full bg-primary rounded-full transition-all duration-300';
+    $('bLayers').style.width = pct(j.completed_layers, total) + '%';
+  }
 
   $('sCaptured').textContent = j.captured_layers;
   $('sCapturedTotal').textContent = `/ ${j.completed_layers}`;
@@ -1608,8 +1771,8 @@ function render() {
   const fa = j.failure && j.failure.alert;
   $('alert').hidden = !fa;
   if (fa) {
-    $('alertText').textContent = `Lasting change on the bed around layer ${fa.layer ?? '?'} (${Math.round(fa.score * 100)}% of the bed area). ${fa.action === 'pause' ? 'The printer was paused.' : 'Check the printer.'}`;
-    const src = `/api/jobs/${j.id}/latest.jpg?w=400&n=${j.image_count}`;
+    $('alertText').textContent = `Around layer ${fa.layer ?? '?'}: ${failWhat(fa)}. ${fa.action === 'pause' ? 'The printer was paused.' : 'Check the printer.'}`;
+    const src = `/api/jobs/${j.id}/failure.jpg?w=400&t=${Math.round(fa.at)}`;
     if ($('alertImg').getAttribute('src') !== src) $('alertImg').src = src;
   }
   const ca = j.camera_alert;
@@ -2082,7 +2245,9 @@ async function openIssueInspector(idx) {
   if (item.id === 'failure_alert' && item.meta) {
     const fa = item.meta;
     cards.push({k: 'Detected Layer', v: fa.layer != null ? `Layer ${fa.layer}` : 'Unknown'});
-    cards.push({k: 'Bed Change', v: `${Math.round((fa.score || 0) * 100)}% of area`, cls: 'text-error'});
+    cards.push(!fa.source || fa.source === 'pixels'
+      ? {k: 'Bed Change', v: `${Math.round((fa.score || 0) * 100)}% of area`, cls: 'text-error'}
+      : {k: 'AI Score', v: `${(fa.score || 0).toFixed(2)} (${fa.source === 'camera' ? 'printer camera' : 'phone photos'})`, cls: 'text-error'});
     cards.push({k: 'Action Taken', v: fa.action === 'pause' ? 'Paused printer' : 'Alert only'});
     cards.push({k: 'Detected At', v: fmtTime(fa.at) || '–'});
     if (fa.file) cards.push({k: 'Trigger Frame', v: fa.file});
