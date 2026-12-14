@@ -8,6 +8,8 @@ import uvicorn
 
 from app.camera import PrinterCamera
 from app.ha_ip import PrinterIPResolver
+from app.ml_detect import MLDetector
+from app.health import HealthWatch
 from app.monitor import FailureMonitor
 from app.phone import Phone
 from app.printer import Printer
@@ -24,7 +26,6 @@ def main():
     settings = Settings(data_dir / "settings.json")
     phone = Phone(settings)
     tracker = Tracker(data_dir, settings, phone)
-    tracker.monitor = FailureMonitor(tracker)
     threading.Thread(target=tracker.run, daemon=True, name="tracker").start()
 
     printer = camera = None
@@ -39,6 +40,17 @@ def main():
             camera = PrinterCamera(initial_ip, os.environ["ACCESS_CODE"], ip_resolver=ip_resolver)
     else:
         logging.warning("Neither PRINTER_IP nor Home Assistant IP lookup configured: no printer connection (use DEBUG_API=1 to simulate)")
+
+    # Failure detection: Obico's ML model when ML_API_URL is set (see docker-compose.yml),
+    # otherwise the older pixel-change detector.
+    ml = None
+    if os.getenv("ML_API_URL"):
+        ml = MLDetector(os.environ["ML_API_URL"],
+                        os.getenv("ML_IMAGE_BASE", f"http://bambu-timelapse:{os.getenv('PORT', '8000')}"))
+        logging.info("Failure detection: ML model at %s (%s)", ml.api_url,
+                     "ready" if ml.healthy() else "not answering yet")
+    tracker.monitor = FailureMonitor(tracker, ml=ml, camera=camera)
+    tracker.health = HealthWatch(tracker)
 
     app = create_app(tracker, printer, camera)
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")), log_level="warning")

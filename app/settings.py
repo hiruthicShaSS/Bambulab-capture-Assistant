@@ -63,6 +63,9 @@ DEFAULTS = {
     "failure_detection": int(os.getenv("FAILURE_DETECTION", "0")),
     "failure_action": os.getenv("FAILURE_ACTION", "alert"),
     "failure_sensitivity": float(os.getenv("FAILURE_SENSITIVITY", "1.0")),
+    # Who presses the shutter: "phone" = the standalone agent on the phone (phone/agent.py),
+    # "server" = this server, "auto" = the agent while it is checking in, otherwise the server.
+    "capture_driver": os.getenv("CAPTURE_DRIVER", "auto"),
     # Render the video as soon as the last upload of a print arrives (1 = on).
     "auto_render": int(os.getenv("AUTO_RENDER", "1")),
     # Renderer
@@ -74,7 +77,8 @@ DEFAULTS = {
 }
 
 NUMERIC = {k: type(v) for k, v in DEFAULTS.items() if isinstance(v, (int, float))}
-CHOICES = {"failure_action": {"alert", "pause"}, "ack_mode": {"auto", "on", "off"}, "render_stabilize": {"bed", "scene", "none"}}
+CHOICES = {"failure_action": {"alert", "pause"}, "ack_mode": {"auto", "on", "off"}, "render_stabilize": {"bed", "scene", "none"},
+           "capture_driver": {"auto", "server", "phone"}}
 
 
 class Settings:

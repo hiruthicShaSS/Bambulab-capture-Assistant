@@ -177,20 +177,40 @@ class JobMonitor:
         return self.streak >= 3
 
 
-class FailureMonitor:
-    """Runs JobMonitors in a background thread as photos arrive."""
+ENDED = ("finished", "failed", "cancelled", "stopped")
 
-    def __init__(self, tracker):
+
+class FailureMonitor:
+    """Checks photos in a background thread as they arrive.
+
+    With `ml` (an ml_detect.MLDetector) the ML model judges each phone photo, and with
+    `camera` too it also watches the printer camera between batches. Without `ml` the
+    older pixel-change JobMonitor above is used."""
+
+    def __init__(self, tracker, ml=None, camera=None):
         self.tracker = tracker
+        self.ml = ml
+        self.camera = camera
         self.jobs: dict[str, JobMonitor] = {}
+        self.ml_scores: dict[str, list] = {}   # job id -> phone photo scores
+        self.cam_watch: dict[str, object] = {}  # job id -> ml_detect.CameraWatch
+        self.cam_long = (0.0, 0)                # camera's normal level, carried across prints
+        self.lift: dict[str, object] = {}       # job id -> lift.LiftWatch (corner lifting)
         self.queue = deque()
         self.wake = threading.Event()
         threading.Thread(target=self._run, daemon=True, name="monitor").start()
+        if ml is not None and camera is not None:
+            threading.Thread(target=self._camera_loop, daemon=True, name="monitor-cam").start()
 
     def reset_streak(self, job_id):
         mon = self.jobs.get(job_id)
         if mon:
             mon.streak = 0
+        if job_id in self.ml_scores:
+            self.ml_scores[job_id] = [0.0] * len(self.ml_scores[job_id])
+        w = self.cam_watch.get(job_id)
+        if w is not None:
+            w.ewm, w.recent = 0.0, []
 
     def submit(self, job_id, paths):
         for p in sorted(paths, key=lambda p: p.name):
@@ -208,6 +228,36 @@ class FailureMonitor:
                 except Exception:
                     log.exception("monitor failed on %s", path)
 
+    def _record(self, job, layer, score):
+        t = self.tracker
+        with t.lock:
+            f = job.setdefault("failure", {"scores": [], "alert": None})
+            f["scores"].append([layer, round(score, 4)])
+            del f["scores"][:-400]
+            t._mark(job)
+
+    def _check_lift(self, job, path, layer):
+        """Corner lifting (warping) on the phone photo: warns, never pauses."""
+        from . import lift
+        t = self.tracker
+        w = self.lift.get(job["id"])
+        if w is None:  # first photo since the server started: carry on from the stored state
+            w = self.lift[job["id"]] = lift.LiftWatch.from_dict(job.get("lift_state"))
+        up, cleared, info = w.add(lift.measure(lift.load(path)), layer)
+        with t.lock:
+            job["lift"] = info
+            job["lift_state"] = w.to_dict()
+            t._mark(job)
+        if up:
+            side = info.get("side", "a")
+            if t.set_issue(job, "corner_lift", True, "warning", f"Corner may be lifting ({side} side)",
+                           f"the print's bottom edge curls up at the {side} end (photo {path.name}); "
+                           "check that the part is still stuck to the plate"):
+                threading.Thread(target=t.phone.alert, daemon=True, args=(
+                    job["id"], f"A corner may be lifting off the plate ({side}): {job['name']}")).start()
+        elif cleared:
+            t.set_issue(job, "corner_lift", False)
+
     def _check(self, job_id, path):
         t = self.tracker
         if not t.settings["failure_detection"]:
@@ -215,18 +265,62 @@ class FailureMonitor:
         job = t.jobs.get(job_id)
         if not job or not path.exists():
             return
-        mon = self.jobs.get(job_id)
-        if mon is None:
-            roi = [float(v) for v in t.settings["render_roi"].split(",")]
-            mon = self.jobs[job_id] = JobMonitor(roi)
-        score = mon.add(path)
-        alert = mon.verdict(score, t.settings["failure_sensitivity"])
-        with t.lock:
-            f = job.setdefault("failure", {"scores": [], "alert": None})
+        layer = job["files"].get(path.name, {}).get("layer")
+        try:
+            self._check_lift(job, path, layer)
+        except Exception:
+            log.exception("lift check failed on %s", path)
+        if self.ml is not None:
+            from . import ml_detect
+            score, dets = self.ml.detect(ml_detect.prepare_photo(path))
+            if score is None:
+                return
+            scores = self.ml_scores.setdefault(job_id, [])
+            scores.append(score * max(0.1, t.settings["failure_sensitivity"]))
+            self._record(job, layer, score)
+            if dets:
+                log.info("ml: %s layer %s score %.3f (%d boxes)", path.name, layer, score, len(dets))
+            alert = ml_detect.phone_verdict(scores)
+        else:
+            mon = self.jobs.get(job_id)
+            if mon is None:
+                roi = [float(v) for v in t.settings["render_roi"].split(",")]
+                mon = self.jobs[job_id] = JobMonitor(roi)
+            score = mon.add(path)
+            alert = mon.verdict(score, t.settings["failure_sensitivity"])
             if score is not None:
-                layer = job["files"].get(path.name, {}).get("layer")
-                f["scores"].append([layer, round(score, 4)])
-                del f["scores"][:-400]
-            t._mark(job)
-        if alert and not job["failure"].get("alert") and job["status"] not in ("finished", "failed", "cancelled", "stopped"):
-            t.on_failure_suspected(job, path.name, score)
+                self._record(job, layer, score)
+        if alert and not job["failure"].get("alert") and job["status"] not in ENDED:
+            t.on_failure_suspected(job, path.name, score, source="ml" if self.ml else "pixels")
+
+    def _camera_loop(self):
+        from . import ml_detect
+        t = self.tracker
+        while True:
+            time.sleep(ml_detect.CAM_EVERY)
+            try:
+                job = t.active_job()
+                if (not job or job["status"] != "printing" or not t.settings["failure_detection"]
+                        or (t.printer.get("layer") or 0) < 1):
+                    continue
+                frame, seq, at = self.camera.latest(wait=8)
+                if frame is None or time.time() - at > 30:
+                    continue
+                score, dets = self.ml.detect(frame)
+                if score is None:
+                    continue
+                w = self.cam_watch.get(job["id"])
+                if w is None:
+                    w = self.cam_watch[job["id"]] = ml_detect.CameraWatch(*self.cam_long)
+                alert, adjusted = w.add(score, t.settings["failure_sensitivity"])
+                self.cam_long = (w.long_avg, w.long_n)
+                with t.lock:
+                    job.setdefault("failure", {"scores": [], "alert": None})["camera"] = {
+                        "score": round(score, 3), "smoothed": round(adjusted, 3), "at": at}
+                if dets:
+                    log.info("ml camera: score %.3f smoothed %.3f (%d boxes)", score, adjusted, len(dets))
+                if alert and not job["failure"].get("alert"):
+                    (t.job_dir(job["id"]) / "failure_camera.jpg").write_bytes(frame)
+                    t.on_failure_suspected(job, None, adjusted, source="camera")
+            except Exception:
+                log.exception("camera watch failed")

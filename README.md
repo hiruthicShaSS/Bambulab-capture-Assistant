@@ -79,7 +79,9 @@ For full protocol and component details, see [docs/architecture.md](docs/archite
 - **Automatic rendering & exports:** Auto-renders `final.mp4` after final upload (reusing the cached render if images and settings have not changed), plus streaming ZIP export of all raw photos with `manifest.csv` (`file,layer,batch`).
 - **Manual uploads:** Drag-and-drop individual images, `.zip`, or `.tar` archives into any job directly from the dashboard.
 - **Automatic phone cleanup:** Deletes verified, uploaded photos from the phone after rendering (or on demand from the dashboard).
-- **Experimental failure detection ([app/monitor.py](app/monitor.py)):** Off by default. Aligns uploaded batch photos to the bed and flags persistent unexpected changes (e.g., spaghetti or detached parts) with a dashboard banner, phone alert, and optional printer pause (`failure_action=pause`).
+- **Failure detection ([app/ml_detect.py](app/ml_detect.py), [app/monitor.py](app/monitor.py)):** Off by default (`failure_detection`). Uses Obico's open-source spaghetti model, run as the `obico-ml` container in docker-compose. It checks every phone photo as batches arrive (alert when 3 of the last 5 photos show a failure), and a printer camera frame every 10 s between batches (Obico's own smoothing rule). An alert shows a dashboard banner, sends a phone alert, and pauses the printer if `failure_action=pause`. Without `ML_API_URL` it falls back to the older pixel-change detector. Failure detection by [Obico](https://github.com/TheSpaghettiDetective/obico-server/tree/release/ml_api) (AGPL-3.0, their published image, unchanged).
+- **Print health from telemetry ([app/health.py](app/health.py)):** Always on, no camera needed. Warns when the bed sits 8 °C or more below its target for 2 min (the main cause of warping), when the nozzle is 15 °C or more off its target for 90 s, when a layer takes over 15 min and 6× the usual layer time (clog or stuck filament), when the printer pauses itself (runout, fan, heater, cover), and for HMS warnings and printer error codes. Each issue shows on the dashboard under Maintenance, sends one phone alert, and clears itself when the condition ends. None of these pause the print.
+- **Corner-lift (warping) check ([app/lift.py](app/lift.py)), experimental:** On every phone photo it finds the print's bottom edge and measures how far its ends curl up from a straight line, compared with the first layers. When 4 of the last 6 photos show the same end curling, it warns (never pauses). It only works on parts with a long straight front edge that stand out from the plate in colour; otherwise the dashboard says "not measurable".
 - **Offline simulation ([sim/](sim/)):** Fake phone server (`fake_phone.py`), fake MQTT print player (`fake_print.py`), and offline failure-detector replay tool (`check_failure.py`) for development without hardware.
 
 ---
@@ -174,7 +176,8 @@ By default `main.py` listens on `http://0.0.0.0:8000` (override with `PORT`).
 ## Limitations
 
 - **No built-in authentication:** The web dashboard, API, and MacroDroid HTTP server are designed for a **trusted local network only**. Do not expose the server directly to the public internet without an authenticating reverse proxy. See [SECURITY.md](SECURITY.md).
-- **Experimental failure detection:** Off by default. Because it evaluates photos only when batches arrive, detection latency depends on `batch_size`. In testing it caught synthetic spaghetti but produced roughly one false positive per print on reframed cameras or busy multi-part plates. Real failure datasets are needed for tuning.
+- **Corner lift:** Tested on one real lift (a frame-shaped part whose front-left corner lifted, flagged at layer 13, 30 minutes into the print) and 8 recorded prints without lifting (no warning; most were not measurable: round, organic or tree-supported parts, white on the gold plate, or a distant view). From the front, elevated phone view a 1–2 mm lift is only a few pixels, so it warns rather than pausing. A camera at bed height, looking along the plate, would see lifting far better. A 6-class model (warping, layer shift, stringing, under-extrusion, blobs, spaghetti) was tried and rejected: on these phone photos it never flagged warping and reported under-extrusion on clean prints.
+- **Failure detection:** On our own prints the ML model scored every clean photo 0 (485 of 485 on a 537-layer print) and caught a real spaghetti failure 3 layers after it began (layer 65 of a print that failed at 72). Phone photos are only judged when a batch arrives; the printer camera check covers the time in between. The older pixel detector could not handle the current close-up phone view.
 - **Camera positioning:** Bed-locked stabilization requires the build plate to remain clearly visible inside `render_roi` with sufficient visual texture for SIFT feature matching. Extreme angles, heavy reflections, or out-of-focus shots degrade alignment.
 - **Android background restrictions:** Open Camera must stay in the foreground with the screen awake during prints; MacroDroid skips shutter taps if Open Camera is not active. Battery optimization must be disabled for MacroDroid.
 - **Network reliability:** Dropped Wi-Fi on the phone or printer can cause missed layers or delayed batch uploads.
@@ -217,7 +220,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and pull req
 | Best-of-N (`1–5`) capture & auto-render + cleanup | **Stable** | Configurable from dashboard |
 | Dashboard, Kiosk UI & live A1 camera view | **Stable** | Served by FastAPI |
 | Phone & printer health monitoring (`/status`) | **Beta** | Sysfs thermal/battery reads vary across Android devices (falls back to MacroDroid magic text) |
-| Spaghetti / failure detection | **Experimental** | Off by default; needs real failure tuning to reduce false positives |
+| Spaghetti / failure detection | **Working (ML)** | Off by default; tested on one real failure and one clean print |
+| Print health (temperatures, stalls, printer errors) | **Working** | Tested with simulated printer reports |
+| Corner lift (warping) | **Experimental** | Warns only; straight-edged parts only |
 | Multi-printer / non-A1 model support | **Planned / Unverified** | Protocol is similar for A1 mini/P1, not yet verified on hardware |
 
 ---

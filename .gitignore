@@ -34,3 +34,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Phone agent bundle (contains the printer access code)
+phone/dist/

@@ -83,7 +83,10 @@ class Tracker:
         self._last_status_ask = 0.0
         self.phone_status = {"ok": None, "last_ok": None, "last_error": None, "last_error_at": None}
         self.events: list[dict] = []  # recent activity, newest last
+        self.agent = {"seen_at": 0.0, "info": {}}  # the phone's standalone capture agent
+        self.started = time.time()
         self.monitor = None  # FailureMonitor, set by main
+        self.health = None   # HealthWatch, set by main
         self.printer_control = None  # Printer, set by main (for pause)
         self._load()
         self._stop = threading.Event()
@@ -122,6 +125,30 @@ class Tracker:
         getattr(log, "warning" if level == "warn" else level)(msg)
         self.events.append({"t": time.time(), "msg": msg, "level": level, "job": job and job["id"]})
         del self.events[:-200]
+
+    def set_issue(self, job, kind, active, level="warning", title="", desc="", key=None):
+        """Raise (active) or clear a print issue shown on the dashboard (job["issues"]).
+        Returns True only when it was newly raised, so callers notify once."""
+        iid = f"{kind}:{key}" if key else kind
+        with self.lock:
+            issues = job.setdefault("issues", {})
+            cur = issues.get(iid)
+            if active:
+                if cur and cur.get("active"):
+                    cur.update(title=title, desc=desc)  # keep the numbers fresh
+                    return False
+                issues[iid] = {"id": iid, "kind": kind, "level": level, "title": title, "desc": desc,
+                               "layer": self.printer.get("layer"), "at": time.time(), "active": True,
+                               "count": (cur or {}).get("count", 0) + 1}
+                self._mark(job)
+                self.event(f"{title}: {desc}", "error" if level == "error" else "warn", job)
+                return True
+            if cur and cur.get("active"):
+                cur["active"] = False
+                cur["cleared_at"] = time.time()
+                self._mark(job)
+                self.event(f"Cleared: {cur['title']}", "info", job)
+            return False
 
     # ------------------------------------------------------------------ jobs
 
@@ -212,7 +239,7 @@ class Tracker:
         job["ended_at"] = time.time()
         self._mark(job)
         self.event(f"Print {status}: {job['name']}", job=job)
-        if final_capture and job["last_layer"]:
+        if final_capture and job["last_layer"] and not self.phone_driving():
             last = max(job["last_layer"], job["total_layers"] or 0)
             self._enqueue(job, last, delay=self.settings["final_capture_delay"])
         # anything still requested for older layers will never come
@@ -374,7 +401,36 @@ class Tracker:
 
             p["status"] = resolve_printer_status(p)
 
+    AGENT_FRESH = 30  # seconds: the phone agent counts as running while it checked in this recently
+
+    def phone_driving(self):
+        """True when the phone's agent takes the photos (this server then only collects them)."""
+        mode = self.settings["capture_driver"]
+        if mode in ("phone", "server"):
+            return mode == "phone"
+        now = time.time()
+        if now - self.agent["seen_at"] < self.AGENT_FRESH:
+            # Only while the agent can see the printer: an agent that cannot would take no
+            # photos at all, so this server keeps shooting until it can.
+            return bool((self.agent["info"].get("printer") or {}).get("connected"))
+        # Just restarted and the agent was in use lately: give it time to check in before we
+        # shoot, or both would press the shutter for the same layer.
+        return (now - self.started < self.AGENT_FRESH
+                and now - self.settings.meta.get("agent_seen_at", 0) < 7 * 86400)
+
+    def _own_pending(self, job):
+        """Photos this server asked for itself (the agent does not know them) still on the phone."""
+        return [f for f, m in job["files"].items() if not m["uploaded"] and not m.get("agent")]
+
     def _on_layer(self, job, layer, capture=True):
+        if self.phone_driving():
+            # the phone agent captures and reports the layers itself (merge_agent)
+            if job["last_layer"] is None:
+                self.event(f"Tracking from layer {layer} (phone agent captures)", job=job)
+            if job["last_layer"] != layer:
+                job["last_layer"] = layer
+                self._mark(job)
+            return
         last = job["last_layer"]
         if last is None or layer < last:
             if last is None:
@@ -525,7 +581,8 @@ class Tracker:
 
     def request_batch(self, job, reason="batch size"):
         with self.lock:
-            files = [f for f, v in job["files"].items() if not v["uploaded"]]
+            files = (self._own_pending(job) if self.phone_driving()
+                     else [f for f, v in job["files"].items() if not v["uploaded"]])
             batch = {"id": job["next_batch"], "files": files, "requested_at": time.time(),
                      "status": "requested", "received": 0, "reason": reason, "attempt": 1}
             prev_failed = [b for b in job["batches"] if b["status"] == "failed" and not b.get("superseded")]
@@ -599,6 +656,79 @@ class Tracker:
             L["files"].append(name)
             L["state"] = "uploaded"
 
+    # ------------------------------------------------------------------ phone agent
+
+    LAYER_RANK = {"new": 0, "missed": 1, "requested": 2, "captured": 3, "uploaded": 4}
+
+    def _match_agent_job(self, aj):
+        jobs = sorted(self.jobs.values(), key=lambda j: -j["started_at"])
+        for j in jobs:
+            if j.get("agent_id") == aj["id"]:
+                return j
+        for j in jobs:
+            if (j.get("key") == aj.get("key") or _norm_name(j["name"]) == _norm_name(aj.get("name"))) \
+                    and abs(j["started_at"] - aj["started_at"]) < 6 * 3600 and not j.get("agent_id"):
+                return j
+        return None
+
+    def merge_agent(self, data):
+        """A check-in from the phone agent: its jobs (layers, which photo is which layer) and
+        the phone's health. Returns, per agent job, our job id and the photos we already have."""
+        out = {}
+        with self.lock:
+            self.agent = {"seen_at": time.time(), "info": data.get("agent") or {}}
+            if time.time() - self.settings.meta.get("agent_seen_at", 0) > 600:
+                self.settings.set_meta("agent_seen_at", time.time())
+            if data.get("device"):
+                self.device = data["device"]
+            for aj in data.get("jobs") or []:
+                job = self._match_agent_job(aj)
+                if job is None:
+                    job = self._new_job(aj.get("key"), aj.get("name"), aj.get("file"))
+                    job["started_at"] = aj["started_at"]
+                    self.event(f"Print reported by the phone agent: {job['name']}", job=job)
+                job["agent_id"] = aj["id"]
+                job["acks"] = True
+                if aj.get("total_layers") and not job.get("total_layers"):
+                    job["total_layers"] = aj["total_layers"]
+                if aj.get("last_layer") and (job.get("last_layer") or 0) < aj["last_layer"]:
+                    job["last_layer"] = aj["last_layer"]
+                if aj.get("status") in ENDED and job["status"] not in ENDED:
+                    job["status"] = aj["status"]
+                    job["ended_at"] = aj.get("ended_at") or time.time()
+                for n, al in (aj.get("layers") or {}).items():
+                    L = self._layer(job, int(n))
+                    if self.LAYER_RANK.get(al.get("state"), 0) > self.LAYER_RANK.get(L["state"], 0):
+                        if not (al["state"] == "captured" and L["state"] == "uploaded"):
+                            L["state"] = al["state"]
+                    L["attempts"] = max(L["attempts"], al.get("attempts") or 0)
+                    L["captured_at"] = L["captured_at"] or al.get("captured_at")
+                for f, am in (aj.get("files") or {}).items():
+                    f = safe_name(f)
+                    m = job["files"].get(f)
+                    if m is None:
+                        m = job["files"][f] = {"layer": am.get("layer"), "sample": am.get("sample", 0),
+                                               "acked_at": am.get("acked_at"), "uploaded": False, "batch": None}
+                    elif m.get("layer") is None:
+                        m["layer"] = am.get("layer")
+                    m["agent"] = True  # the agent sends this one itself
+                    if m.get("layer") is not None:
+                        L = self._layer(job, m["layer"])
+                        if f not in L["files"]:
+                            L["files"].append(f)
+                        if m["uploaded"]:
+                            L["state"] = "uploaded"
+                job["capture_count"] = max(job["capture_count"], aj.get("capture_count") or 0,
+                                           len(job["files"]))
+                job["agent_final_done"] = bool(aj.get("final_upload_done"))
+                self._mark(job)
+                out[aj["id"]] = {"job": job["id"],
+                                 "have": [f for f, m in job["files"].items() if m["uploaded"]]}
+            ip = getattr(self.printer_control, "ip", None)
+        return {"ok": True, "jobs": out, "printer_ip": ip,
+                "settings": {k: self.settings[k] for k in ("batch_size", "samples_per_layer",
+                                                           "capture_delay", "max_attempts")}}
+
     # ------------------------------------------------------------------ main loop
 
     def tick(self):
@@ -608,18 +738,43 @@ class Tracker:
         render_job = None
         with self.lock:
             ack = self.ack_mode()
+            driving = self.phone_driving()
+            if driving:
+                self.queue.clear()  # the phone agent shoots; never both
             for job in self.jobs.values():
-                if job["status"] in ENDED and job.get("final_upload_done"):
+                if driving or (job["status"] in ENDED and job.get("final_upload_done")):
                     continue
                 self._retry_check(job, now, ack)
 
             ready = [q for q in self.queue if q["not_before"] <= now]
-            if ready and now >= self.next_shot_at:
+            if ready and now >= self.next_shot_at and not driving:
                 send = min(ready, key=lambda q: q["not_before"])
                 self.queue.remove(send)
                 self.next_shot_at = now + self.settings["capture_cooldown"]
 
             for job in self.jobs.values():
+                if driving:
+                    # The agent uploads its own photos. Ours (taken while it was away) we still
+                    # fetch from the phone the usual way. Complete once the agent says so.
+                    own = self._own_pending(job)
+                    b = self.inflight_batch(job)
+                    if b and now - b["requested_at"] > self.settings["upload_timeout"]:
+                        b["status"] = "failed"
+                        b["error"] = "phone did not upload in time"
+                        self._mark(job)
+                        b = None
+                    ended = job["status"] in ENDED
+                    if own and not b and not batch_job and (len(own) >= self.settings["batch_size"] or ended):
+                        last = job["batches"][-1]["requested_at"] if job["batches"] else 0
+                        if now - last > 10:
+                            batch_job = (job, "photos taken by the server")
+                    if (ended and job.get("agent_final_done") and not own and not b
+                            and not job.get("final_upload_done") and not render_job):
+                        job["final_upload_done"] = True
+                        self._mark(job)
+                        if self.settings["auto_render"]:
+                            render_job = job
+                    continue
                 b = self.inflight_batch(job)
                 if b and now - b["requested_at"] > self.settings["upload_timeout"]:
                     b["status"] = "failed"
@@ -864,6 +1019,8 @@ class Tracker:
                     self._last_status_ask = time.time()
                     threading.Thread(target=self._ask_phone_status, daemon=True).start()
                 self.tick()
+                if self.health:
+                    self.health.check()
                 if time.time() - last_flush > 1:
                     self._flush()
                     last_flush = time.time()
@@ -900,6 +1057,9 @@ class Tracker:
             "failure_scores": job.get("failure", {}).get("scores", [])[-120:],
             "phone_cleanup": job.get("phone_cleanup"),
             "camera_alert": job.get("camera_alert"), "miss_streak": job.get("miss_streak", 0),
+            "lift": job.get("lift"),
+            "issues": [i for i in (job.get("issues") or {}).values()
+                       if i.get("active") or time.time() - i.get("cleared_at", 0) < 3600],
             "image_count": sum(1 for v in job["files"].values() if v["uploaded"]),
         }
 

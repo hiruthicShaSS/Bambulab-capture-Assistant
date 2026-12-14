@@ -50,6 +50,7 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
                 "camera": camera.status() if camera else None,
                 "ml": ml.status() if ml else None,
                 "device": tracker.device,
+                "agent": {**tracker.agent, "driving": tracker.phone_driving()},
                 "settings": tracker.settings.values,
                 "jobs": [{"id": j["id"], "name": j["name"], "status": j["status"],
                           "started_at": j["started_at"]} for j in jobs[:50]],
@@ -94,6 +95,12 @@ def create_app(tracker: Tracker, printer=None, camera=None) -> FastAPI:
         nums += [0, 0]
         job = job if job and "{" not in job and "[" not in job else None
         return tracker.on_phone_deleted(job, nums[0], nums[1])
+
+    @app.post("/api/agent/sync")
+    async def agent_sync(request: Request):
+        """Check-in from the phone's standalone capture agent (phone/agent.py). Photos follow
+        through /api/phone/batch?job=<our job id>."""
+        return tracker.merge_agent(await request.json())
 
     @app.post("/api/phone/batch")
     async def batch(request: Request, job: str | None = None, batch: str | None = None,

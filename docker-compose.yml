@@ -11,3 +11,13 @@ services:
       TZ: ${TZ:-UTC}           # match the phone's timezone so photo timestamps align with job times
       BATCH_SIZE: 20
       CAPTURE_COOLDOWN: 1
+      ML_API_URL: http://obico-ml:3333          # failed-print detection (remove to use the old pixel detector)
+      ML_IMAGE_BASE: http://bambu-timelapse:8000 # how the ML container fetches pictures from this server
+    depends_on:
+      - obico-ml
+
+  # Failure detection by Obico: https://github.com/TheSpaghettiDetective/obico-server/tree/release/ml_api
+  # Not published on a host port: only the server above talks to it.
+  obico-ml:
+    image: ghcr.io/thespaghettidetective/obico-ml-api-cpu:release
+    restart: unless-stopped

@@ -375,6 +375,14 @@
           </header>
 
           <p id="phoneStaleNote" hidden class="text-body-sm text-warning bg-warning-container/40 rounded-sm px-gutter-sm py-gutter-xs"></p>
+          <p id="agentNote" class="text-body-sm text-on-surface-variant flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">photo_camera</span>
+            <span id="agentText">Photos: –</span>
+          </p>
+          <p id="liftNote" hidden class="text-body-sm text-on-surface-variant flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">straighten</span>
+            <span id="liftText"></span>
+          </p>
 
           <dl id="devPhone" class="grid grid-cols-2 gap-gutter-sm">
             <div class="bg-surface-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
@@ -1110,6 +1118,27 @@ function renderDevices() {
   }
 
   // Phone Capture Rig Telemetry
+  // Who presses the shutter: the phone's standalone agent (keeps shooting when this server is down) or the server
+  const ag = state.agent || {};
+  const agAge = ag.seen_at ? state.now - ag.seen_at : null;
+  // Corner-lift (warping) photo check for the current print
+  const lf = state.job && state.job.status === 'printing' ? state.job.lift : null;
+  $('liftNote').hidden = !lf;
+  if (lf) {
+    const px = v => `${v > 0 ? '+' : ''}${v} px`;
+    $('liftText').textContent = {
+      'learning': `Corner lift check: learning the first layers (${lf.readings}/5 photos)`,
+      'watching': `Corner lift check: OK (left ${px(lf.left_px)}, right ${px(lf.right_px)})`,
+      'lifting': `Corner lift check: the ${lf.side} corner may be lifting (up to ${px(lf.peak_px)} in recent photos)`,
+      'not measurable': 'Corner lift check: not measurable for this part (needs a straight front edge)',
+    }[lf.state] || '';
+    $('liftNote').className = `text-body-sm flex items-center gap-gutter-xs ${lf.state === 'lifting' ? 'text-warning' : 'text-on-surface-variant'}`;
+  }
+  $('agentText').textContent = ag.driving
+    ? `Photos: phone agent${agAge != null ? ` (checked in ${Math.round(agAge)}s ago)` : ' (waiting for it to check in)'}`
+    : `Photos: server${agAge != null && agAge < 60 && !(ag.info?.printer || {}).connected
+        ? ' (phone agent cannot reach the printer)'
+        : agAge != null && agAge < 86400 ? ` (phone agent last seen ${Math.round(agAge / 60)} min ago)` : ''}`;
   const age = d.at ? state.now - d.at : null;
   const camState = $('phoneCamState');
   const staleNote = $('phoneStaleNote');
@@ -1243,6 +1272,8 @@ function renderMaintenance() {
   if (p.hms && p.hms.length) {
     for (const code of p.hms) {
       if (dismissedHms.has(code)) continue;
+      // the print-health entry for the same code (with its severity) is listed below instead
+      if (j && (j.issues || []).some(x => x.active && x.id === `hms:${code}`)) continue;
       issues.push({
         id: code,
         code: `HMS_${code}`,
@@ -1274,6 +1305,19 @@ function renderMaintenance() {
       layer: fa.layer,
       file: fa.file,
       meta: fa,
+    });
+  }
+  // Print health: printer telemetry (temperatures, stalls, self-pauses, HMS) and the
+  // corner-lift photo check. HMS codes already listed above are not repeated.
+  for (const it of (j && j.issues) || []) {
+    if (!it.active || dismissedHms.has(it.id)) continue;
+    issues.push({
+      id: it.id,
+      code: it.kind.toUpperCase(),
+      title: it.title,
+      desc: it.desc,
+      severity: it.level === 'error' ? 'error' : 'warning',
+      layer: it.layer,
     });
   }
   currentIssues = issues;
